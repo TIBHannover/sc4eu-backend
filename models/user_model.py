@@ -1,5 +1,5 @@
 from extensions import db
-from uuid import uuid4
+from uuid import uuid4, UUID as UUID_TYPE
 from flask import jsonify
 from passlib.hash import sha256_crypt
 from libgravatar import Gravatar
@@ -14,6 +14,8 @@ import os
 import string
 import random
 from datetime import datetime, UTC
+
+from errors import AccountDeactivatedError
 
 AUTH_GITHUB = "AUTH_GITHUB"
 AUTH_LOCAL = "AUTH_LOCAL"
@@ -97,6 +99,8 @@ class UserModel(db.Model, ModelMixin):
         token_valid = sha256_crypt.verify(user_id, token)
         if token_valid:
             user = UserModel.query.filter_by(uuid=user_id).first()
+            if user and not user.active:
+                raise AccountDeactivatedError()
             if user:
                 is_email_valid = cls.is_email_valid(user.email_address)
                 if is_email_valid:
@@ -142,6 +146,8 @@ class UserModel(db.Model, ModelMixin):
                 )
                 if is_email_valid:
                     res = cls.getUser(params)
+                    if res["success"] and not user.active:
+                        raise AccountDeactivatedError()
                     # create a bToken
                     # we create an ssh encryption using the user id
                     if res["success"]:
@@ -280,6 +286,22 @@ class UserModel(db.Model, ModelMixin):
 
         else:
             return False
+
+    @classmethod
+    def request_deletion(cls, user_uuid):
+        """
+        The user asked for the full deletion of the account: the account is deactivated at once (no login any more)
+        and the request time is recorded; an administrator deletes the data afterwards.
+        """
+        user = db.session.query(UserModel).filter_by(uuid=user_uuid).with_for_update().one_or_none()
+        if user is None:
+            return {"success": False, "reason": "User not found"}
+        if user.deletion_requested_at is None:
+            user.deletion_requested_at = datetime.now(UTC)
+        user.active = False
+        user.subscriptions.clear()  # no more push notifications
+        db.session.commit()
+        return {"success": True}
 
     @classmethod
     def delete_user(cls, user_uuid):

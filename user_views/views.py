@@ -144,6 +144,14 @@ def user_login():
 
     return jsonify(res)
 
+# The user requests the full deletion of the account: it is deactivated right away
+@users_blueprint.route("/users/request_deletion/", methods=["POST"])
+def users_request_deletion():
+    params = request.json or {}
+    if not params.get("userId"):
+        return jsonify({"success": False, "reason": "No user given"})
+    return jsonify(UserModel.request_deletion(params.get("userId")))
+
 
 @users_blueprint.route("/users/delete/", methods=["GET"])
 @use_args_with(UserHeaderGetParams)
