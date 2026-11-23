@@ -25,6 +25,10 @@ AUTH_GOOGLE = "AUTH_GOOGLE"
 AUTH_SAP = "AUTH_SAP"
 AUTH_LINKEDIN = "AUTH_LINKEDIN"
 
+OAUTH_AUTH_TYPES = {AUTH_GITHUB, AUTH_GITLAB, AUTH_GOOGLE, AUTH_SAP, AUTH_LINKEDIN}
+
+TERMS_NOT_ACCEPTED = "The terms and conditions must be accepted"
+
 
 class UserModel(db.Model, ModelMixin):
     __tablename__ = "sc3_user_model"
@@ -48,6 +52,11 @@ class UserModel(db.Model, ModelMixin):
     anonymized_at = db.Column("anonymized_at", db.DateTime(timezone=True), nullable=True)
     deletion_requested_at = db.Column("deletion_requested_at", db.DateTime(timezone=True), nullable=True)
     deleted_at = db.Column("deleted_at", db.DateTime(timezone=True), nullable=True)
+
+    # version of the terms and conditions the user explicitly accepted, and when;
+    # NULL for users registered before acceptance was recorded
+    terms_version = db.Column("terms_version", db.String, nullable=True)
+    terms_accepted_at = db.Column("terms_accepted_at", db.DateTime(timezone=True), nullable=True)
 
     # Relationships
     roles = db.relationship(
@@ -152,6 +161,7 @@ class UserModel(db.Model, ModelMixin):
                     # we create an ssh encryption using the user id
                     if res["success"]:
                         res["bToken"] = sha256_crypt.encrypt(res["user_id"])
+                        res["terms_version"] = user.terms_version
                     return res
                 else:
                     return {
@@ -165,80 +175,31 @@ class UserModel(db.Model, ModelMixin):
             else:
                 return {"success": False, "error": "Error: No such user exists"}
 
-        if params["auth_type"] == AUTH_GITHUB:
-            res = {"user_id": params["user_id"]}
-            res["bToken"] = sha256_crypt.encrypt(res["user_id"])
-            return res
-
-        if params["auth_type"] == AUTH_GITLAB:
-            res = {"user_id": params["user_id"]}
-            res["bToken"] = sha256_crypt.encrypt(res["user_id"])
-            return res
-
-        if params["auth_type"] == AUTH_GOOGLE:
-            res = {"user_id": params["user_id"]}
-            res["bToken"] = sha256_crypt.encrypt(res["user_id"])
-            return res
-
-        if params["auth_type"] == AUTH_SAP:
-            res = {"user_id": params["user_id"]}
-            res["bToken"] = sha256_crypt.encrypt(res["user_id"])
-            return res
-
-        if params["auth_type"] == AUTH_LINKEDIN:
-            res = {"user_id": params["user_id"]}
-            res["bToken"] = sha256_crypt.encrypt(res["user_id"])
-            return res
-
-        else:  # TOKEN BASED THINGY???
-            return cls.getUserFromToken(params)
+        # TOKEN BASED THINGY???
+        return cls.get_user_from_token(params)
 
     @classmethod
     def get_user_from_token(cls, params):
         return {"error": "Error: Not implemented Yet~! "}
 
     @classmethod
-    def find_or_create_user(cls, params):
-        # params is an object holding information
-
-        if params["auth_type"] == AUTH_GITHUB:
-            exists = cls.exists_in_db(params["email"])
-            if not exists:
-                cls.create_user(params)
-
-            return cls.getUser(params)
-
-        if params["auth_type"] == AUTH_GITLAB:
-            exists = cls.exists_in_db(params["email"])
-            if not exists:
-                cls.create_user(params)
-            return cls.getUser(params)
-
-        if params["auth_type"] == AUTH_GOOGLE:
-            exists = cls.exists_in_db(params["email"])
-            if not exists:
-                cls.create_user(params)
-            return cls.getUser(params)
-
-        if params["auth_type"] == AUTH_SAP:
-            exists = cls.exists_in_db(params["email"])
-            if not exists:
-                cls.create_user(params)
-            return cls.getUser(params)
-
-        if params["auth_type"] == AUTH_LINKEDIN:
-            exists = cls.exists_in_db(params["email"])
-            if not exists:
-                cls.create_user(params)
-            return cls.getUser(params)
-
-        if params["auth_type"] == AUTH_LOCAL:
-            exists = cls.exists_in_db(params["email"])
-            if not exists:
-                cls.create_user(params)
-
-            # we need to see if that thing is correctly to login ?
-            return cls.getUser(params)
+    def login_oauth_user(cls, email):
+        """
+        Login after the OAuth provider has confirmed the e-mail address. Never creates a user:
+        registration needs the explicit acceptance of the terms, see create_user.
+        """
+        user = db.session.query(UserModel).filter_by(email_address=email).first() if email else None
+        if user is None:
+            return {"success": False, "registered": False}
+        if not user.active:
+            raise AccountDeactivatedError()
+        return {
+            "success": True,
+            "registered": True,
+            "user_id": str(user.uuid),
+            "bToken": sha256_crypt.encrypt(str(user.uuid)),
+            "terms_version": user.terms_version,
+        }
 
     @classmethod
     def getUser(cls, params):
@@ -263,29 +224,8 @@ class UserModel(db.Model, ModelMixin):
             else:
                 return {"success": False, "error": "Incorrect Password"}
 
-        if auth_type == AUTH_GITHUB:
-            # we receive the jwt token?
-            user = db.session.query(UserModel).filter_by(email_address=email).first()
-            return {"user_id": str(user.uuid)}
-
-        if auth_type == AUTH_GITLAB:
-            user = db.session.query(UserModel).filter_by(email_address=email).first()
-            return {"user_id": str(user.uuid)}
-
-        if auth_type == AUTH_GOOGLE:
-            user = db.session.query(UserModel).filter_by(email_address=email).first()
-            return {"user_id": str(user.uuid)}
-
-        if auth_type == AUTH_SAP:
-            user = db.session.query(UserModel).filter_by(email_address=email).first()
-            return {"user_id": str(user.uuid)}
-
-        if auth_type == AUTH_LINKEDIN:
-            user = db.session.query(UserModel).filter_by(email_address=email).first()
-            return {"user_id": str(user.uuid)}
-
-        else:
-            return False
+        # OAuth users log in with login_oauth_user
+        return False
 
     @classmethod
     def request_deletion(cls, user_uuid):
@@ -413,92 +353,67 @@ class UserModel(db.Model, ModelMixin):
 
     @classmethod
     def create_user(cls, params):
-        # generic user function
-        # we receive params from server and then decide what to do
-        auth_type = params["auth_type"]
+        """
+        Registration (e-mail or OAuth). A user is only created with an accepted terms version
+        ("terms_version"); the caller (Express server) has checked the explicit acceptance.
+        """
+        if not params.get("terms_version"):
+            return {"task": "create user", "success": False, "error": TERMS_NOT_ACCEPTED}
+        auth_type = params.get("auth_type")
         if auth_type == AUTH_LOCAL:
-            res = cls.create_user_from_email(params)
-            return res
-        if auth_type == AUTH_GITHUB:
-            return cls.create_user_github(params)
-        if auth_type == AUTH_GITLAB:
-            return cls.create_user_gitlab(params)
-        if auth_type == AUTH_GOOGLE:
-            return cls.create_user_google(params)
-        if auth_type == AUTH_SAP:
-            return cls.create_user_sap(params)
-        if auth_type == AUTH_LINKEDIN:
-            return cls.create_user_linkedin(params)
+            return cls.create_user_from_email(params)
+        if auth_type in OAUTH_AUTH_TYPES:
+            return cls.create_user_oauth(params)
+        return {"task": "create user", "success": False, "error": "Invalid Parameters"}
+
+    @staticmethod
+    def _accept_terms(user, terms_version):
+        user.terms_version = terms_version
+        user.terms_accepted_at = datetime.now(UTC)
 
     @classmethod
-    def create_user_github(cls, params):
+    def create_user_oauth(cls, params):
+        # the e-mail address has been confirmed by the OAuth provider
+        email = params.get("email")
+        if not email:
+            return {"task": "create user", "success": False, "error": "Invalid Parameters"}
+        if cls.exists_in_db(email):
+            return {"task": "create user", "success": False, "error": "Email already registered"}
+
         new_entry = UserModel()
         new_entry.auth_type = params["auth_type"]
-        new_entry.display_name = params["display_name"]
-        new_entry.email_address = params["email"]
-        new_entry.email_valid = params["email_valid"]
-        # // assign default role
+        new_entry.display_name = params.get("displayName") or email
+        new_entry.email_address = email
+        new_entry.email_valid = True
         _user_role = Role.query.filter(Role.name == "Public User").first()
         new_entry.roles = [_user_role]  # default user role
-        # add to db
+        cls._accept_terms(new_entry, params["terms_version"])
+
         db.session.add(new_entry)
         db.session.commit()
+        return {
+            "task": "create user",
+            "success": True,
+            "user_id": str(new_entry.uuid),
+            "bToken": sha256_crypt.encrypt(str(new_entry.uuid)),
+            "terms_version": new_entry.terms_version,
+        }
 
     @classmethod
-    def create_user_gitlab(cls, params):
-        new_entry = UserModel()
-        new_entry.auth_type = params["auth_type"]
-        new_entry.display_name = params["display_name"]
-        new_entry.email_address = params["email"]
-        new_entry.email_valid = params["email_valid"]
-        # // assign default role
-        _user_role = Role.query.filter(Role.name == "Public User").first()
-        new_entry.roles = [_user_role]  # default user role
-        # add to db
-        db.session.add(new_entry)
+    def accept_terms(cls, user_uuid, terms_version):
+        """Records that an existing user explicitly accepted this version of the terms."""
+        if not user_uuid or not terms_version:
+            return {"success": False, "error": "Invalid Parameters"}
+        try:
+            user_uuid = UUID_TYPE(str(user_uuid))
+        except ValueError:
+            return {"success": False, "error": "Invalid Parameters"}
+        user = db.session.query(UserModel).filter_by(uuid=user_uuid).first()
+        if user is None or not user.active:
+            return {"success": False, "error": "No user found"}
+        cls._accept_terms(user, terms_version)
         db.session.commit()
-
-    @classmethod
-    def create_user_google(cls, params):
-        new_entry = UserModel()
-        new_entry.auth_type = params["auth_type"]
-        new_entry.display_name = params["display_name"]
-        new_entry.email_address = params["email"]
-        new_entry.email_valid = params["email_valid"]
-        # // assign default role
-        _user_role = Role.query.filter(Role.name == "Public User").first()
-        new_entry.roles = [_user_role]  # default user role
-        # add to db
-        db.session.add(new_entry)
-        db.session.commit()
-
-    @classmethod
-    def create_user_sap(cls, params):
-        new_entry = UserModel()
-        new_entry.auth_type = params["auth_type"]
-        new_entry.display_name = params["display_name"]
-        new_entry.email_address = params["email"]
-        new_entry.email_valid = params["email_valid"]
-        # // assign default role
-        _user_role = Role.query.filter(Role.name == "Public User").first()
-        new_entry.roles = [_user_role]  # default user role
-        # add to db
-        db.session.add(new_entry)
-        db.session.commit()
-
-    @classmethod
-    def create_user_linkedin(cls, params):
-        new_entry = UserModel()
-        new_entry.auth_type = params["auth_type"]
-        new_entry.display_name = params["display_name"]
-        new_entry.email_address = params["email"]
-        new_entry.email_valid = params["email_valid"]
-        # // assign default role
-        _user_role = Role.query.filter(Role.name == "Public User").first()
-        new_entry.roles = [_user_role]  # default user role
-        # add to db
-        db.session.add(new_entry)
-        db.session.commit()
+        return {"success": True, "terms_version": user.terms_version}
 
     @classmethod
     def create_user_from_email(cls, params):
@@ -534,6 +449,7 @@ class UserModel(db.Model, ModelMixin):
                 }
 
             new_entry.passwd_hash = sha256_crypt.encrypt(passwd)
+            cls._accept_terms(new_entry, params["terms_version"])
 
             # add to db
             db.session.add(new_entry)
@@ -543,6 +459,7 @@ class UserModel(db.Model, ModelMixin):
                 "success": True,
                 "user_id": str(new_entry.uuid),
                 "bToken": sha256_crypt.encrypt(str(new_entry.uuid)),
+                "terms_version": new_entry.terms_version,
             }
         else:
             return {

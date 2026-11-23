@@ -8,6 +8,7 @@ from ._params import (
     UserEmailArgs,
 )
 from models import UserModel, Role, UsersProjects, ProjectModel
+from models.user_model import OAUTH_AUTH_TYPES
 from functools import wraps
 
 users_blueprint = Blueprint("users", __name__)
@@ -39,13 +40,14 @@ def requires_role(allowed_roles, *outer_args, **outer_kwargs):
     return wrapper
 
 
-# TODO: Find out if e-mail isn't send after API change
+# Registration with e-mail (AUTH_LOCAL) or an OAuth provider; requires an accepted "terms_version"
 @users_blueprint.route("/users/register/", methods=["POST"])
 def register_user():
     result = UserModel.create_user(request.json)
     return jsonify(result)
 
 
+# Login only: never creates a user. Unknown OAuth users get {"registered": false}.
 @users_blueprint.route("/users/login/", methods=["POST"])
 def user_login():
 
@@ -67,80 +69,9 @@ def user_login():
         # we assume this is a token based authorization
         res = UserModel.find_or_login_user({"token": request.json["token"]})
 
-    # GitHub auth
-    if auth_type == "AUTH_GITHUB":
-        # we assume this is a token based authorization
-        user = UserModel.find_or_create_user(
-            {
-                "email": request.json["email"],
-                "display_name": request.json["displayName"],
-                "auth_type": request.json["auth_type"],
-                "email_valid": True,
-            }
-        )
-        res = UserModel.find_or_login_user(
-            {"user_id": user["user_id"], "auth_type": request.json["auth_type"]}
-        )
-
-    # Gitlab auth
-    if auth_type == "AUTH_GITLAB":
-        # we assume this is a token based authorization
-        user = UserModel.find_or_create_user(
-            {
-                "email": request.json["email"],
-                "display_name": request.json["displayName"],
-                "auth_type": request.json["auth_type"],
-                "email_valid": True,
-            }
-        )
-        res = UserModel.find_or_login_user(
-            {"user_id": user["user_id"], "auth_type": request.json["auth_type"]}
-        )
-
-    # Google auth
-    if auth_type == "AUTH_GOOGLE":
-        # we assume this is a token based authorization
-        user = UserModel.find_or_create_user(
-            {
-                "email": request.json["email"],
-                "display_name": request.json["displayName"],
-                "auth_type": request.json["auth_type"],
-                "email_valid": True,
-            }
-        )
-        res = UserModel.find_or_login_user(
-            {"user_id": user["user_id"], "auth_type": request.json["auth_type"]}
-        )
-
-    # SAP auth
-    if auth_type == "AUTH_SAP":
-        # we assume this is a token based authorization
-        user = UserModel.find_or_create_user(
-            {
-                "email": request.json["email"],
-                "display_name": request.json["displayName"],
-                "auth_type": request.json["auth_type"],
-                "email_valid": True,
-            }
-        )
-        res = UserModel.find_or_login_user(
-            {"user_id": user["user_id"], "auth_type": request.json["auth_type"]}
-        )
-
-    # LinkedIn auth
-    if auth_type == "AUTH_LINKEDIN":
-        # we assume this is a token based authorization
-        user = UserModel.find_or_create_user(
-            {
-                "email": request.json["email"],
-                "display_name": request.json["displayName"],
-                "auth_type": request.json["auth_type"],
-                "email_valid": True,
-            }
-        )
-        res = UserModel.find_or_login_user(
-            {"user_id": user["user_id"], "auth_type": request.json["auth_type"]}
-        )
+    # GitHub, GitLab, Google, SAP, LinkedIn: the provider has confirmed the e-mail address
+    if auth_type in OAUTH_AUTH_TYPES:
+        res = UserModel.login_oauth_user(request.json.get("email"))
 
     return jsonify(res)
 

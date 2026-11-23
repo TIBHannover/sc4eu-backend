@@ -5,6 +5,7 @@ from flask_cors import CORS
 from ontology_indexing import ontology_indexing_blueprint, project_blueprint
 from user_views.views import users_blueprint
 from extensions import db, migrate, app
+from errors import ApiError
 import os
 from distutils.util import strtobool
 
@@ -98,6 +99,11 @@ def configure_encryption(app_obj):
 
 
 def configure_error_handlers(app_obj):
+    # Errors with a code the clients understand, e.g. ACCOUNT_DEACTIVATED (see errors.py)
+    @app_obj.errorhandler(ApiError)
+    def api_error(error):
+        return jsonify(error.to_dict()), error.status
+
     @app_obj.errorhandler(404)
     def not_found(error):
         return make_response(jsonify({'error': 'Page Not found'}), 404)
