@@ -13,6 +13,7 @@ from functools import wraps
 
 users_blueprint = Blueprint("users", __name__)
 
+TERMS_NOT_ACCEPTED = "The terms and conditions must be accepted"
 
 def requires_role(allowed_roles, *outer_args, **outer_kwargs):
     def wrapper(view_function, *wrapper_args, **wrapper_kwargs):
@@ -83,6 +84,14 @@ def users_request_deletion():
         return jsonify({"success": False, "reason": "No user given"})
     return jsonify(UserModel.request_deletion(params.get("userId")))
 
+@users_blueprint.route("/users/accept_terms/", methods=["POST"])
+def users_accept_terms():
+    params = request.json or {}
+    if not params.get("user_id"):
+        return jsonify({"success": False, "reason": "No user given"})
+    if not params.get("terms_version"):
+        return {"success": False, "error": TERMS_NOT_ACCEPTED}
+    return jsonify(UserModel.accept_terms(params.get("user_id"), params.get("terms_version")))    
 
 @users_blueprint.route("/users/delete/", methods=["GET"])
 @use_args_with(UserHeaderGetParams)
