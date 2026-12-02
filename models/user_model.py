@@ -7,7 +7,6 @@ from ._base import ModelMixin
 from .role_model import Role
 from .user_roles import UsersRoles
 
-from sqlalchemy import false as sa_false
 from sqlalchemy.dialects.postgresql.base import UUID
 
 import os
@@ -42,11 +41,6 @@ class UserModel(db.Model, ModelMixin):
     email_valid = db.Column("email_valid", db.Boolean, default=False)
     active = db.Column(
         "account_active", db.Boolean, default=True
-    )
-
-    # opt-in: stays False until the user explicitly agrees
-    linkedin_publication_consent = db.Column(
-        "linkedin_publication_consent", db.Boolean, nullable=False, default=False, server_default=sa_false()
     )
 
     anonymized_at = db.Column("anonymized_at", db.DateTime(timezone=True), nullable=True)
@@ -274,7 +268,6 @@ class UserModel(db.Model, ModelMixin):
             user.active = False
             user.subscriptions.clear()
             user.anonymized_at = datetime.now(UTC)
-            user.linkedin_publication_consent = False
 
             user_role = UsersRoles.query.filter_by(user_id=user.id).first()
             if user_role:
@@ -487,8 +480,6 @@ class UserModel(db.Model, ModelMixin):
                     # todo some mappings of the params to the individual entry
                     if "username" in params:
                         user.display_name = params["username"]
-                    if "linkedin_publication_consent" in params:
-                        user.linkedin_publication_consent = bool(params["linkedin_publication_consent"])
                     db.session.commit()
 
                     return {"success": True}
@@ -514,7 +505,6 @@ class UserModel(db.Model, ModelMixin):
                             "auth_type": user.auth_type,
                             "valid_email": user.email_valid,
                             "gravatarId": gravatar_id,
-                            "linkedin_publication_consent": bool(user.linkedin_publication_consent),
                         }
                     }
                     return res
