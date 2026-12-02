@@ -202,6 +202,14 @@ class UserModel(db.Model, ModelMixin):
         }
 
     @classmethod
+    def verify_user_password(cls, user_id, password):
+        password_hash = (db.session.query(UserModel.passwd_hash).filter_by(uuid=user_id).scalar())
+        if password_hash is None:
+            return False
+        return sha256_crypt.verify(password, password_hash)
+            
+
+    @classmethod
     def getUser(cls, params):
         email = params.get("email")
         auth_type = params.get("auth_type")

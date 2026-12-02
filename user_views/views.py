@@ -173,6 +173,38 @@ def view_profile_post(reqargs):
         return jsonify({"error": "no information updated"})
 
 
+@users_blueprint.route("/users/updatePassword/", methods=["POST"])
+@use_args_with(ViewProfileArgs)
+def update_user_password(reqargs):
+    params = request.json or {}
+    if not reqargs.get("userId"):
+        return jsonify({"success": False, "reason": "No user given"}), 400
+    if not params["currentPassword"]:
+        return jsonify(
+            {"success": False, "reason": "No current password provided"}
+        ), 400
+    if not params["newPassword"]:
+        return jsonify({"success": False, "reason": "No new password provided"}), 400
+
+    if not UserModel.verify_user_password(
+        reqargs.get("userId"), params["currentPassword"]
+    ):
+        return jsonify(
+            {
+                "success": False,
+                "reason": "Provided current password does not match one for your account",
+            }
+        ), 403
+
+    result = UserModel.update_password(reqargs.get("userId"), params["newPassword"])
+
+    if result["success"]:
+        return jsonify(result), 200
+    if result["reason"] == "User not found":
+        return jsonify(result), 404
+    return jsonify(result), 500
+
+
 @users_blueprint.route("/users/updateUserRole/", methods=["POST"])
 @use_args_with(UserRoleArgs)
 def update_user_role(reqargs):
