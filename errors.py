@@ -3,7 +3,7 @@ Errors with a fixed response format that clients can recognise by their "code".
 
     {"success": false, "code": "ACCOUNT_DEACTIVATED", "error": "This account has been deactivated"}
 
-The Flask error handler (app_factory.configure_error_handlers) turns them into that response with their HTTP status.
+The FastAPI exception handler (app_fastapi_factory.api_error_handler) turns them into that response with their HTTP status.
 """
 
 
