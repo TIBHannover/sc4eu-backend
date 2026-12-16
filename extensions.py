@@ -1,16 +1,15 @@
 import os
 
 from dotenv import load_dotenv
-from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 # the database settings are read from the environment (.env for local runs, docker passes them itself)
 load_dotenv()
 
-# Only used as the declarative base / metadata for the models (db.Model, db.Column).
-# There is no Flask app any more: use SessionLocal / get_db for all database access.
-db = SQLAlchemy()
+
+class Base(DeclarativeBase):
+    """Declarative base of all models; Base.metadata holds the tables (used by alembic and create_all)."""
 
 
 def build_database_uri() -> str:
