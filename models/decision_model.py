@@ -1,19 +1,23 @@
-from extensions import db
-from models._base import ModelMixin
-from sqlalchemy import UniqueConstraint
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
-class DecisionModel(db.Model, ModelMixin):
+from extensions import Base
+from sqlalchemy.orm import relationship
+from sqlalchemy import Column, ForeignKey, Integer, String, UniqueConstraint
+
+from models._base import ModelMixin
+
+
+class DecisionModel(Base, ModelMixin):
     __tablename__ = 'sc3_decision_model'
 
-    vote_id = db.Column(db.Integer, db.ForeignKey('sc3_vote_model.hash_id'), primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('sc3_user_model.hash_id'), primary_key=True)
+    vote_id = Column(Integer, ForeignKey('sc3_vote_model.hash_id'), primary_key=True)
+    user_id = Column(Integer, ForeignKey('sc3_user_model.hash_id'), primary_key=True)
 
-    comment = db.Column(db.String, nullable=True)
-    choice = db.Column(db.String, nullable=True)
+    comment = Column(String, nullable=True)
+    choice = Column(String, nullable=True)
 
-    vote = db.relationship('VoteModel', back_populates='decisions')
-    user = db.relationship('UserModel', back_populates='decisions')
+    vote = relationship('VoteModel', back_populates='decisions')
+    user = relationship('UserModel', back_populates='decisions')
 
     __table_args__ = (
         UniqueConstraint('user_id', 'vote_id', name='unique_user_vote'),

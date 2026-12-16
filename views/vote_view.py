@@ -1,6 +1,4 @@
-from datetime import datetime
 from typing import Optional
-from uuid import UUID
 
 from extensions import get_db
 from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query
@@ -10,83 +8,19 @@ from models import UserModel
 from models.enums.decision_choice import DecisionChoice
 from models.enums.vote_status import VoteStatus
 from models.vote_model import VoteModel
-from pydantic import BaseModel, ConfigDict
+from schemas.votes import (
+    ConsensusOfWeek,
+    NewVoteRequest,
+    NonActiveConsensus,
+    Vote,
+    VoteUpdateRequest,
+)
 from services.notifications import notify_close_vote, notify_new_vote
 from sqlalchemy.orm import Session
 
 term_router = APIRouter(prefix="/terms", tags=["terms"])
 vote_router = APIRouter(prefix="/votes", tags=["votes"])
 term_vote_router = APIRouter(prefix="/terms/{term_uuid}/votes", tags=["term_votes"])
-
-
-class Decision(BaseModel):
-    vote_id: int
-    user_id: int
-    user_uuid: UUID
-    user_name: str
-    comment: Optional[str]
-    choice: Optional[str]
-    created_at: datetime
-    updated_at: datetime
-
-
-class Comment(BaseModel):
-    discussion_id: int
-    user_id: int
-    text: str
-
-
-class Discussion(BaseModel):
-    vote_id: int
-    comments: Optional[list[Comment]]
-class Vote(BaseModel):
-    uuid: UUID
-    term_uuid: UUID
-    user_id: int
-    assignee: str
-    assignee_uuid: UUID
-    status: str
-    type: str
-    reason: Optional[str]
-    created_at: datetime
-    updated_at: datetime
-    decisions: list[Decision]
-    discussion: Optional[Discussion]
-    model_config = ConfigDict(from_attributes=True)
-
-
-class NonActiveConsensus(BaseModel):
-    type: str
-    status: str
-    assignee: str
-    assignee_uuid: UUID
-    reason: Optional[str]
-    created_at: datetime
-    updated_at: datetime
-    decisions: list[Decision]
-    approved_decisions: int
-    rejected_decisions: int
-    total_decisions: int
-    model_config = ConfigDict(from_attributes=True)
-
-
-class ConsensusOfWeek(BaseModel):
-    term_uuid: UUID
-    vote_uuid: UUID
-    choice_count: int
-
-
-class VoteUpdateRequest(BaseModel):
-    user_name: str
-    choice: str
-    comment: Optional[str] = None
-
-
-class NewVoteRequest(BaseModel):
-    assignee: str
-    type: str
-    reason: Optional[str] = None
-
 
 @term_router.get("/consensus/{term_uuid}", response_model=Optional[NonActiveConsensus])
 async def get_consensus_term_uuid(

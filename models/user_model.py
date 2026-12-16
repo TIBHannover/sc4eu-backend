@@ -1,126 +1,121 @@
-from extensions import db
-from uuid import uuid4, UUID as UUID_TYPE
-from flask import jsonify
-from passlib.hash import sha256_crypt
-from libgravatar import Gravatar
-from ._base import ModelMixin
-from .role_model import Role
-from .user_roles import UsersRoles
-
-from sqlalchemy.dialects.postgresql.base import UUID
-
 import os
-import string
 import random
-from datetime import datetime, UTC
+import string
+from datetime import UTC, datetime
+from uuid import UUID as UUID_TYPE
+from uuid import uuid4
 
 from errors import AccountDeactivatedError
+from extensions import Base
+from libgravatar import Gravatar
+from passlib.hash import sha256_crypt
+from sqlalchemy import Boolean, Column, DateTime, Integer, String
+from sqlalchemy.dialects.postgresql.base import UUID
+from sqlalchemy.orm import backref, relationship
 
-AUTH_GITHUB = "AUTH_GITHUB"
-AUTH_LOCAL = "AUTH_LOCAL"
-AUTH_TOKEN = "AUTH_TOKEN"
-AUTH_GITLAB = "AUTH_GITLAB"
-AUTH_GOOGLE = "AUTH_GOOGLE"
-AUTH_SAP = "AUTH_SAP"
-AUTH_LINKEDIN = "AUTH_LINKEDIN"
-
-OAUTH_AUTH_TYPES = {AUTH_GITHUB, AUTH_GITLAB, AUTH_GOOGLE, AUTH_SAP, AUTH_LINKEDIN}
+from ._base import ModelMixin
+from .enums.auth_type import AuthType
+from .role_model import Role
+from .user_roles import UsersRoles
 
 TERMS_NOT_ACCEPTED = "The terms and conditions must be accepted"
 
 
-class UserModel(db.Model, ModelMixin):
+class UserModel(Base, ModelMixin):
     __tablename__ = "sc3_user_model"
 
-    id = db.Column("hash_id", db.Integer, primary_key=True, unique=True)
-    uuid = db.Column("uuid", UUID(as_uuid=True), unique=True, default=uuid4)
-    display_name = db.Column("display_name", db.String)
-    email_address = db.Column("email_address", db.String)
-    passwd_hash = db.Column("passwd_hash", db.String)
-    auth_type = db.Column("auth_type", db.String)
-    email_valid = db.Column("email_valid", db.Boolean, default=False)
-    active = db.Column(
-        "account_active", db.Boolean, default=True
+    id = Column("hash_id", Integer, primary_key=True, unique=True)
+    uuid = Column("uuid", UUID(as_uuid=True), unique=True, default=uuid4)
+    display_name = Column("display_name", String)
+    email_address = Column("email_address", String)
+    passwd_hash = Column("passwd_hash", String)
+    auth_type = Column("auth_type", String)
+    email_valid = Column("email_valid", Boolean, default=False)
+    active = Column("account_active", Boolean, default=True)
+
+    anonymized_at = Column(
+        "anonymized_at", DateTime(timezone=True), nullable=True
     )
+    deletion_requested_at = Column(
+        "deletion_requested_at", DateTime(timezone=True), nullable=True
+    )
+    deleted_at = Column("deleted_at", DateTime(timezone=True), nullable=True)
 
-    anonymized_at = db.Column("anonymized_at", db.DateTime(timezone=True), nullable=True)
-    deletion_requested_at = db.Column("deletion_requested_at", db.DateTime(timezone=True), nullable=True)
-    deleted_at = db.Column("deleted_at", db.DateTime(timezone=True), nullable=True)
-
-    # version of the terms and conditions the user explicitly accepted, and when;
-    # NULL for users registered before acceptance was recorded
-    terms_version = db.Column("terms_version", db.String, nullable=True)
-    terms_accepted_at = db.Column("terms_accepted_at", db.DateTime(timezone=True), nullable=True)
+    terms_version = Column("terms_version", String, nullable=True)
+    terms_accepted_at = Column(
+        "terms_accepted_at", DateTime(timezone=True), nullable=True
+    )
 
     # Relationships
-    roles = db.relationship(
+    roles = relationship(
         "Role",
         secondary="sc3_users_roles",
-        backref=db.backref("sc3_user_model", lazy="dynamic"),
+        backref=backref("sc3_user_model", lazy="dynamic"),
     )
-    votes = db.relationship(
+    votes = relationship(
         "VoteModel", back_populates="user", cascade="all, delete-orphan"
     )
-    decisions = db.relationship(
+    decisions = relationship(
         "DecisionModel", back_populates="user", cascade="all, delete-orphan"
     )
-    comments = db.relationship(
+    comments = relationship(
         "CommentModel", back_populates="user", cascade="all, delete-orphan"
     )
-    subscriptions = db.relationship(
+    subscriptions = relationship(
         "PushSubscriptionModel", back_populates="user", cascade="all, delete-orphan"
     )
 
     def __init__(self, **kwargs):
         super(UserModel, self).__init__(**kwargs)
 
+    @property
+    def role(self) -> str | None:
+        return self.roles[0].name if self.roles else None
+
     # Creates default admin user
     @classmethod
-    def initialize_admin_user(cls):
+    def initialize_admin_user(cls, db_session):
         if os.environ["ADMIN_ADDRESS"]:
-            user = UserModel.query.filter_by(
-                email_address=os.environ["ADMIN_ADDRESS"]
-            ).first()
+            user = (
+                db_session.query(UserModel)
+                .filter_by(email_address=os.environ["ADMIN_ADDRESS"])
+                .first()
+            )
             if user is None:
                 print("there is no admin user, creating one! ")
                 new_entry = UserModel()
-                new_entry.auth_type = AUTH_LOCAL
+                new_entry.auth_type = AuthType.LOCAL.value
                 new_entry.display_name = "System ADMIN"
                 # // assign default role
-                _user_role = Role.query.filter(Role.name == "System Admin").first()
+                _user_role = (
+                    db_session.query(Role).filter(Role.name == "System Admin").first()
+                )
                 new_entry.roles = [_user_role]  # default user role
                 new_entry.email_address = os.environ["ADMIN_ADDRESS"]
                 new_entry.passwd_hash = sha256_crypt.encrypt(os.environ["ADMIN_SECRET"])
                 new_entry.email_valid = True
 
-                db.session.add(new_entry)
-                db.session.commit()
+                db_session.add(new_entry)
+                db_session.commit()
 
     @classmethod
-    def get_header_info_for_user(cls, user_id, token):
-        # check if token is valid
-        token_valid = sha256_crypt.verify(user_id, token)
+    def get_header_info_for_user(cls, db_session, user_id, token):
+        try:
+            token_valid = sha256_crypt.verify(user_id, token)
+        except ValueError:  # not a sha256_crypt hash at all
+            token_valid = False
         if token_valid:
-            user = UserModel.query.filter_by(uuid=user_id).first()
+            user = db_session.query(UserModel).filter_by(uuid=user_id).first()
             if user and not user.active:
                 raise AccountDeactivatedError()
             if user:
-                is_email_valid = cls.is_email_valid(user.email_address)
+                is_email_valid = cls.is_email_valid(db_session, user.email_address)
                 if is_email_valid:
                     name = user.display_name
                     email = user.email_address
                     g = Gravatar(email)
                     gravatar_id = g.email_hash
-                    role = cls.get_user_role_for_id(user_id)
-                    print(
-                        {
-                            "displayName": name,
-                            "gravatarId": gravatar_id,
-                            "userId": user.uuid,
-                            "role": role,
-                            "is_email_valid": is_email_valid,
-                        }
-                    )
+                    role = cls.get_user_role_for_id(user_id, db_session)
                     return {
                         "displayName": name,
                         "userEmail": email,
@@ -136,19 +131,19 @@ class UserModel(db.Model, ModelMixin):
             return {"error": "Invalid Token"}
 
     @classmethod
-    def find_or_login_user(cls, params):
-        if params["auth_type"] == AUTH_LOCAL:
-            exists = cls.exists_in_db(params["email"])
-            is_email_valid = cls.is_email_valid(params["email"])
+    def find_or_login_user(cls, db_session, params):
+        if params["auth_type"] in (AuthType.LOCAL, AuthType.TOKEN):
+            exists = cls.exists_in_db(db_session, params["email"])
+            is_email_valid = cls.is_email_valid(db_session, params["email"])
 
             if exists:
                 user = (
-                    db.session.query(UserModel)
+                    db_session.query(UserModel)
                     .filter_by(email_address=params["email"])
                     .first()
                 )
                 if is_email_valid:
-                    res = cls.getUser(params)
+                    res = cls.getUser(db_session, params)
                     if res["success"] and not user.active:
                         raise AccountDeactivatedError()
                     # create a bToken
@@ -169,20 +164,17 @@ class UserModel(db.Model, ModelMixin):
             else:
                 return {"success": False, "error": "Error: No such user exists"}
 
-        # TOKEN BASED THINGY???
-        return cls.get_user_from_token(params)
-
     @classmethod
-    def get_user_from_token(cls, params):
-        return {"error": "Error: Not implemented Yet~! "}
-
-    @classmethod
-    def login_oauth_user(cls, email):
+    def login_oauth_user(cls, db_session, email):
         """
         Login after the OAuth provider has confirmed the e-mail address. Never creates a user:
         registration needs the explicit acceptance of the terms, see create_user.
         """
-        user = db.session.query(UserModel).filter_by(email_address=email).first() if email else None
+        user = (
+            db_session.query(UserModel).filter_by(email_address=email).first()
+            if email
+            else None
+        )
         if user is None:
             return {"success": False, "registered": False}
         if not user.active:
@@ -196,31 +188,32 @@ class UserModel(db.Model, ModelMixin):
         }
 
     @classmethod
-    def verify_user_password(cls, user_id, password):
-        password_hash = (db.session.query(UserModel.passwd_hash).filter_by(uuid=user_id).scalar())
+    def verify_user_password(cls, db_session, user_id, password):
+        password_hash = (
+            db_session.query(UserModel.passwd_hash).filter_by(uuid=user_id).scalar()
+        )
         if password_hash is None:
             return False
         return sha256_crypt.verify(password, password_hash)
-            
 
     @classmethod
-    def getUser(cls, params):
+    def getUser(cls, db_session, params):
         email = params.get("email")
         auth_type = params.get("auth_type")
-        if auth_type == AUTH_LOCAL:
+        if auth_type == AuthType.LOCAL:
             passwd = params.get("passwd")
             pass_hash = (
-                db.session.query(UserModel.passwd_hash)
+                db_session.query(UserModel.passwd_hash)
                 .filter_by(email_address=email)
                 .first()
             )
-            if pass_hash[0] is None:  # Access the first element of the tuple
+            if not pass_hash:  # Access the first element of the tuple
                 return {"success": False, "error": "Incorrect Password"}
             correct_credentials = sha256_crypt.verify(passwd, pass_hash[0])
             if correct_credentials:
                 # returning an object for the express server to create the jwt token
                 user = (
-                    db.session.query(UserModel).filter_by(email_address=email).first()
+                    db_session.query(UserModel).filter_by(email_address=email).first()
                 )
                 return {"success": True, "user_id": str(user.uuid)}
             else:
@@ -230,25 +223,30 @@ class UserModel(db.Model, ModelMixin):
         return False
 
     @classmethod
-    def request_deletion(cls, user_uuid):
+    def request_deletion(cls, db_session, user_uuid):
         """
         The user asked for the full deletion of the account: the account is deactivated at once (no login any more)
         and the request time is recorded; an administrator deletes the data afterwards.
         """
-        user = db.session.query(UserModel).filter_by(uuid=user_uuid).with_for_update().one_or_none()
+        user = (
+            db_session.query(UserModel)
+            .filter_by(uuid=user_uuid)
+            .with_for_update()
+            .one_or_none()
+        )
         if user is None:
             return {"success": False, "reason": "User not found"}
         if user.deletion_requested_at is None:
             user.deletion_requested_at = datetime.now(UTC)
         user.active = False
         user.subscriptions.clear()  # no more push notifications
-        db.session.commit()
+        db_session.commit()
         return {"success": True}
 
     @classmethod
-    def delete_user(cls, user_uuid):
+    def delete_user(cls, db_session, user_uuid):
         user = (
-            db.session.query(UserModel)
+            db_session.query(UserModel)
             .filter_by(uuid=user_uuid)
             .with_for_update()
             .one_or_none()
@@ -260,7 +258,9 @@ class UserModel(db.Model, ModelMixin):
             return {"success": True, "reason": "User already deactivate"}
 
         try:
-            unique_string = ''.join(random.choices(string.ascii_letters + string.digits, k=8))
+            unique_string = "".join(
+                random.choices(string.ascii_letters + string.digits, k=8)
+            )
             deleted_name = f"UserDeleted-{unique_string}"
             user.display_name = deleted_name
             user.email_address = f"{deleted_name}@deleted.invalid"
@@ -269,70 +269,70 @@ class UserModel(db.Model, ModelMixin):
             user.subscriptions.clear()
             user.anonymized_at = datetime.now(UTC)
 
-            user_role = UsersRoles.query.filter_by(user_id=user.id).first()
+            user_role = db_session.query(UsersRoles).filter_by(user_id=user.id).first()
             if user_role:
                 user_role.role_id = 1
 
-            db.session.commit()
+            db_session.commit()
             return {"success": True}
         except:
-            db.session.rollback()
+            db_session.rollback()
             raise
 
     @classmethod
-    def update_user_role(cls, user_uuid, user_role):
+    def update_user_role(cls, db_session, user_uuid, user_role):
 
         user_to_update_exists = (
-            db.session.query(UserModel.uuid).filter_by(uuid=user_uuid).first()
+            db_session.query(UserModel.uuid).filter_by(uuid=user_uuid).first()
             is not None
         )
 
         if user_to_update_exists:
             to_delete_entry = (
-                db.session.query(UserModel).filter_by(uuid=user_uuid).first()
+                db_session.query(UserModel).filter_by(uuid=user_uuid).first()
             )
             user_id = to_delete_entry.id
-            UsersRoles.update_user_role(user_id, user_role)
+            UsersRoles.update_user_role(db_session, user_id, user_role)
             return "true"
         return "false"
 
     @classmethod
-    def get_all_users_for_dashboard(cls):
-        return UserModel.query.order_by(UserModel.created_at.desc()).all()
+    def get_all_users_for_dashboard(cls, db_session):
+        return db_session.query(UserModel).order_by(UserModel.created_at.desc()).all()
 
     @classmethod
-    def get_user_role_for_id(cls, user_id):
-        user_roles = db.session.query(UserModel).filter_by(uuid=user_id).first()
-        return user_roles.roles[0].name
+    def get_user_role_for_id(cls, user_id, db_session):
+        user = db_session.query(UserModel).filter_by(uuid=user_id).first()
+        return user.roles[0].name if user and user.roles else None
 
     @classmethod
-    def exists_in_db(cls, email):
+    def exists_in_db(cls, db_session, email):
         if not email or len(email) == 0:
             return False
         else:
             return (
-                db.session.query(UserModel.email_address)
+                db_session.query(UserModel.email_address)
                 .filter_by(email_address=email)
                 .first()
                 is not None
             )
 
     @classmethod
-    def is_email_valid(cls, email):
+    def is_email_valid(cls, db_session, email):
         is_email_exists = (
-            db.session.query(UserModel).filter_by(email_address=email).first()
+            db_session.query(UserModel).filter_by(email_address=email).first()
             is not None
         )
 
         if is_email_exists:
             user_email_valid = (
-                db.session.query(UserModel).filter_by(email_address=email).first()
+                db_session.query(UserModel).filter_by(email_address=email).first()
             )
             if not user_email_valid.email_valid:
                 return False
             else:
                 return (
-                    db.session.query(UserModel.email_address)
+                    db_session.query(UserModel.email_address)
                     .filter_by(email_address=email)
                     .first()
                     is not None
@@ -340,32 +340,23 @@ class UserModel(db.Model, ModelMixin):
 
     # This method should only be allowed to be used for users with role ADMIN!
     @classmethod
-    def getAllUsers(cls):
-        result = UserModel.query.order_by(UserModel.created_at.desc()).all()
+    def getAllUsers(cls, db_session):
+        result = db_session.query(UserModel).order_by(UserModel.created_at.desc()).all()
         if len(result) == 0:
             return False
         else:
             return result
 
     @classmethod
-    def get_user_id_for_uuid(cls, uuid_user):
-        user_id = db.session.query(UserModel).filter_by(uuid=uuid_user).first()
+    def get_user_id_for_uuid(cls, db_session, uuid_user):
+        user_id = db_session.query(UserModel).filter_by(uuid=uuid_user).first()
+        if not user_id:
+            return None
         return user_id.id
 
     @classmethod
-    def create_user(cls, params):
-        """
-        Registration (e-mail or OAuth). A user is only created with an accepted terms version
-        ("terms_version"); the caller (Express server) has checked the explicit acceptance.
-        """
-        if not params.get("terms_version"):
-            return {"task": "create user", "success": False, "error": TERMS_NOT_ACCEPTED}
-        auth_type = params.get("auth_type")
-        if auth_type == AUTH_LOCAL:
-            return cls.create_user_from_email(params)
-        if auth_type in OAUTH_AUTH_TYPES:
-            return cls.create_user_oauth(params)
-        return {"task": "create user", "success": False, "error": "Invalid Parameters"}
+    def get_user_for_uuid(cls, db_session, uuid_user):
+        return db_session.query(UserModel).filter_by(uuid=uuid_user).first()
 
     @staticmethod
     def _accept_terms(user, terms_version):
@@ -373,25 +364,33 @@ class UserModel(db.Model, ModelMixin):
         user.terms_accepted_at = datetime.now(UTC)
 
     @classmethod
-    def create_user_oauth(cls, params):
+    def create_user_oauth(cls, db_session, params):
         # the e-mail address has been confirmed by the OAuth provider
         email = params.get("email")
         if not email:
-            return {"task": "create user", "success": False, "error": "Invalid Parameters"}
-        if cls.exists_in_db(email):
-            return {"task": "create user", "success": False, "error": "Email already registered"}
+            return {
+                "task": "create user",
+                "success": False,
+                "error": "Invalid Parameters",
+            }
+        if cls.exists_in_db(db_session, email):
+            return {
+                "task": "create user",
+                "success": False,
+                "error": "Email already registered",
+            }
 
         new_entry = UserModel()
         new_entry.auth_type = params["auth_type"]
         new_entry.display_name = params.get("displayName") or email
         new_entry.email_address = email
         new_entry.email_valid = True
-        _user_role = Role.query.filter(Role.name == "Public User").first()
+        _user_role = db_session.query(Role).filter(Role.name == "Public User").first()
         new_entry.roles = [_user_role]  # default user role
         cls._accept_terms(new_entry, params["terms_version"])
 
-        db.session.add(new_entry)
-        db.session.commit()
+        db_session.add(new_entry)
+        db_session.commit()
         return {
             "task": "create user",
             "success": True,
@@ -401,7 +400,7 @@ class UserModel(db.Model, ModelMixin):
         }
 
     @classmethod
-    def accept_terms(cls, user_uuid, terms_version):
+    def accept_terms(cls, db_session, user_uuid, terms_version):
         """Records that an existing user explicitly accepted this version of the terms."""
         if not user_uuid or not terms_version:
             return {"success": False, "error": "Invalid Parameters"}
@@ -409,15 +408,15 @@ class UserModel(db.Model, ModelMixin):
             user_uuid = UUID_TYPE(str(user_uuid))
         except ValueError:
             return {"success": False, "error": "Invalid Parameters"}
-        user = db.session.query(UserModel).filter_by(uuid=user_uuid).first()
+        user = db_session.query(UserModel).filter_by(uuid=user_uuid).first()
         if user is None or not user.active:
             return {"success": False, "error": "No user found"}
         cls._accept_terms(user, terms_version)
-        db.session.commit()
+        db_session.commit()
         return {"success": True, "terms_version": user.terms_version}
 
     @classmethod
-    def create_user_from_email(cls, params):
+    def create_user_from_email(cls, db_session, params):
         # validate email params:
         valid = False
         if "username" in params.keys():
@@ -426,7 +425,7 @@ class UserModel(db.Model, ModelMixin):
 
         if valid:
             # check if user already exists
-            if cls.exists_in_db(params["username"]):
+            if cls.exists_in_db(db_session, params["username"]):
                 return {
                     "task": "create user from email",
                     "success": False,
@@ -437,7 +436,9 @@ class UserModel(db.Model, ModelMixin):
             new_entry.auth_type = params["auth_type"]
             new_entry.display_name = params["displayName"]
             # // assign default role
-            _user_role = Role.query.filter(Role.name == "Public User").first()
+            _user_role = (
+                db_session.query(Role).filter(Role.name == "Public User").first()
+            )
             new_entry.roles = [_user_role]  # default user role
 
             new_entry.email_address = params["username"]
@@ -453,8 +454,8 @@ class UserModel(db.Model, ModelMixin):
             cls._accept_terms(new_entry, params["terms_version"])
 
             # add to db
-            db.session.add(new_entry)
-            db.session.commit()
+            db_session.add(new_entry)
+            db_session.commit()
             return {
                 "task": "create user from email",
                 "success": True,
@@ -470,17 +471,13 @@ class UserModel(db.Model, ModelMixin):
             }
 
     @classmethod
-    def update_user_settings(cls, user_id, token, params):
+    def update_user_settings(cls, db_session, user_id, token):
         if token:
             try:
                 token_valid = sha256_crypt.verify(user_id, token)
                 if token_valid:
-                    user = UserModel.query.filter_by(uuid=user_id).first()
-                    # todo validate if thing exists at all? but should be
-                    # todo some mappings of the params to the individual entry
-                    if "username" in params:
-                        user.display_name = params["username"]
-                    db.session.commit()
+                    db_session.query(UserModel).filter_by(uuid=user_id).first()
+                    db_session.commit()
 
                     return {"success": True}
 
@@ -488,8 +485,8 @@ class UserModel(db.Model, ModelMixin):
                 return {"error": "You dont have permission on this page"}
 
     @classmethod
-    def get_profile_info(cls, user_id, token):
-        user = UserModel.query.filter_by(uuid=user_id).first()
+    def get_profile_info(cls, db_session, user_id, token):
+        user = db_session.query(UserModel).filter_by(uuid=user_id).first()
         g = Gravatar(user.email_address)
         gravatar_id = g.email_hash
         if token:
@@ -522,43 +519,44 @@ class UserModel(db.Model, ModelMixin):
             return res
 
     @classmethod
-    def edit_email_valid(cls, uuid):
+    def edit_email_valid(cls, db_session, uuid):
         user_to_update_exists = (
-            db.session.query(UserModel).filter_by(uuid=uuid).first() is not None
+            db_session.query(UserModel).filter_by(uuid=uuid).first() is not None
         )
 
         if user_to_update_exists:
-            user_email_valid = db.session.query(UserModel).filter_by(uuid=uuid).first()
+            user_email_valid = db_session.query(UserModel).filter_by(uuid=uuid).first()
             user_email_valid.email_valid = True
 
-            db.session.commit()
+            db_session.commit()
 
     @classmethod
-    def update_password(cls, uuid, password):
+    def update_password(cls, db_session, uuid, password):
         user_to_update_exists = (
-            db.session.query(UserModel).filter_by(uuid=uuid).first() is not None
+            db_session.query(UserModel).filter_by(uuid=uuid).first() is not None
         )
 
         if user_to_update_exists:
-            user_password = db.session.query(UserModel).filter_by(uuid=uuid).first()
+            user_password = db_session.query(UserModel).filter_by(uuid=uuid).first()
             user_password.passwd_hash = sha256_crypt.encrypt(password)
 
-            db.session.commit()
+            db_session.commit()
             return {"success": True, "message": "Password changed successfully "}
 
         return {
             "success": False,
+            "reason": "User not found",
             "message": "something went wrong please try again after some time",
         }
 
     @classmethod
-    def is_email_exists(cls, email):
+    def is_email_exists(cls, db_session, email):
         email_exists = (
-            db.session.query(UserModel).filter_by(email_address=email).first()
+            db_session.query(UserModel).filter_by(email_address=email).first()
             is not None
         )
         if email_exists:
-            user = db.session.query(UserModel).filter_by(email_address=email).first()
+            user = db_session.query(UserModel).filter_by(email_address=email).first()
             return {
                 "success": True,
                 "message": "Email is exist",
@@ -569,8 +567,8 @@ class UserModel(db.Model, ModelMixin):
         return {"success": False, "message": "Email does not exist"}
 
     @classmethod
-    def get_user_detail_by_id(cls, user_id):
-        user = UserModel.query.filter_by(id=user_id).first()
+    def get_user_detail_by_id(cls, db_session, user_id):
+        user = db_session.query(UserModel).filter_by(id=user_id).first()
         if user:
             userDetailObject = {
                 "uuid": user.uuid,
@@ -579,28 +577,16 @@ class UserModel(db.Model, ModelMixin):
                 "auth_type": user.auth_type,
                 "email_valid": user.email_valid,
                 "active": user.active,
-                "role": user.roles[0].name,
+                "role": user.role,
             }
             return userDetailObject
         return None
 
-    # Todo: refactor get_All_System_Admin methode instead of for loop try to use query
     @classmethod
-    def get_All_System_Admin(cls):
-        users = UserModel.query.order_by(UserModel.created_at.desc()).all()
-        if users:
-            allSystem_Admin = []
-            for user in users:
-                if user.roles[0].name == "System Admin":
-                    system_admin = {
-                        "uuid": user.uuid,
-                        "auth_type": user.auth_type,
-                        "display_name": user.display_name,
-                        "email_valid": user.email_valid,
-                        "email_address": user.email_address,
-                        "role": user.roles[0].name,
-                    }
-                    allSystem_Admin.append(system_admin)
-            return jsonify(allSystem_Admin)
-        else:
-            return jsonify({"error": "No system admin found"})
+    def get_All_System_Admin(cls, db_session):
+        return (
+            db_session.query(UserModel)
+            .filter(UserModel.roles.any(Role.name == "System Admin"))
+            .order_by(UserModel.created_at.desc())
+            .all()
+        )

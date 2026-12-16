@@ -5,7 +5,7 @@ services:
   data_infrastruct:
     build: .
     ports:
-      - '5000:5000'
+      - '5050:5050'
     depends_on:
       - postgres_sc3_backend
     container_name: data_infrastruct
