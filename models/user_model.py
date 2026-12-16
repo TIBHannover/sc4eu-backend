@@ -14,18 +14,9 @@ from sqlalchemy.dialects.postgresql.base import UUID
 from sqlalchemy.orm import backref, relationship
 
 from ._base import ModelMixin
+from .enums.auth_type import AuthType
 from .role_model import Role
 from .user_roles import UsersRoles
-
-AUTH_GITHUB = "AUTH_GITHUB"
-AUTH_LOCAL = "AUTH_LOCAL"
-AUTH_TOKEN = "AUTH_TOKEN"
-AUTH_GITLAB = "AUTH_GITLAB"
-AUTH_GOOGLE = "AUTH_GOOGLE"
-AUTH_SAP = "AUTH_SAP"
-AUTH_LINKEDIN = "AUTH_LINKEDIN"
-
-OAUTH_AUTH_TYPES = {AUTH_GITHUB, AUTH_GITLAB, AUTH_GOOGLE, AUTH_SAP, AUTH_LINKEDIN}
 
 TERMS_NOT_ACCEPTED = "The terms and conditions must be accepted"
 
@@ -93,7 +84,7 @@ class UserModel(Base, ModelMixin):
             if user is None:
                 print("there is no admin user, creating one! ")
                 new_entry = UserModel()
-                new_entry.auth_type = AUTH_LOCAL
+                new_entry.auth_type = AuthType.LOCAL.value
                 new_entry.display_name = "System ADMIN"
                 # // assign default role
                 _user_role = (
@@ -138,7 +129,7 @@ class UserModel(Base, ModelMixin):
 
     @classmethod
     def find_or_login_user(cls, db_session, params):
-        if params["auth_type"] == AUTH_LOCAL or params["auth_type"] == AUTH_TOKEN:
+        if params["auth_type"] in (AuthType.LOCAL, AuthType.TOKEN):
             exists = cls.exists_in_db(db_session, params["email"])
             is_email_valid = cls.is_email_valid(db_session, params["email"])
 
@@ -206,7 +197,7 @@ class UserModel(Base, ModelMixin):
     def getUser(cls, db_session, params):
         email = params.get("email")
         auth_type = params.get("auth_type")
-        if auth_type == AUTH_LOCAL:
+        if auth_type == AuthType.LOCAL:
             passwd = params.get("passwd")
             pass_hash = (
                 db_session.query(UserModel.passwd_hash)

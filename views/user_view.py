@@ -3,7 +3,7 @@ from typing import Annotated, Optional
 from extensions import get_db
 from fastapi import APIRouter, Depends, HTTPException, Query
 from models import ProjectModel, Role, UserModel, UsersProjects
-from models.user_model import OAUTH_AUTH_TYPES
+from models.enums.auth_type import OAUTH_AUTH_TYPES, AuthType
 from schemas.users import (
     AcceptTermsBody,
     ChangePasswordBody,
@@ -25,54 +25,33 @@ from schemas.users import (
     VerifyEmailBody,
 )
 from sqlalchemy.orm import Session
+from utils.dependencies import require_role
 
 users_router = APIRouter(tags=["users"])
 
 
-def require_role(*allowed_roles: str):
-    def checker(
-        userId: str,
-        db_session: Session = Depends(get_db),
-    ):
-        role = UserModel.get_user_role_for_id(userId, db_session=db_session)
-        if role not in allowed_roles:
-            raise HTTPException(status_code=403, detail="Role not match")
-        return role
-
-    return checker
-
-TERMS_NOT_ACCEPTED = "The terms and conditions must be accepted"
-
-AUTH_GITHUB = "AUTH_GITHUB"
-AUTH_LOCAL = "AUTH_LOCAL"
-AUTH_TOKEN = "AUTH_TOKEN"
-AUTH_GITLAB = "AUTH_GITLAB"
-AUTH_GOOGLE = "AUTH_GOOGLE"
-AUTH_SAP = "AUTH_SAP"
-AUTH_LINKEDIN = "AUTH_LINKEDIN"
-
 @users_router.post("/users/register/")
 def register_user(payload: RegisterBody, db_session: Session = Depends(get_db)):
-    if payload.auth_type == AUTH_LOCAL:
-        return UserModel.create_user_from_email(db_session, payload)
+    if payload.auth_type == AuthType.LOCAL:
+        return UserModel.create_user_from_email(db_session, payload.model_dump(mode="json", exclude_none=True))
     if payload.auth_type in OAUTH_AUTH_TYPES:
-        return UserModel.create_user_oauth(db_session, payload)        
+        return UserModel.create_user_oauth(db_session, payload.model_dump(mode="json", exclude_none=True))        
     return {"task": "create user", "success": False, "error": "Invalid Parameters"}
 
 
 @users_router.post("/users/login/")
 def user_login(payload: LoginBody, db_session: Session = Depends(get_db)):
-    if payload.auth_type == "AUTH_LOCAL":
+    if payload.auth_type == AuthType.LOCAL:
         return UserModel.find_or_login_user(
             db_session,
             {
                 "email": payload.username,
-                "auth_type": payload.auth_type,
+                "auth_type": payload.auth_type.value,
                 "passwd": payload.password,
             },
         )
 
-    if payload.auth_type == "AUTH_TOKEN":
+    if payload.auth_type == AuthType.TOKEN:
         return UserModel.find_or_login_user(db_session, {"token": payload.token})
 
     if payload.auth_type in OAUTH_AUTH_TYPES:

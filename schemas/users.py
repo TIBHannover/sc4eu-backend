@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
+from models.enums.auth_type import AuthType
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -45,7 +46,7 @@ class UserIdBody(BaseModel):
 class RegisterBody(BaseModel):
     """E-mail registration sends username + password, OAuth registration sends email."""
 
-    auth_type: str
+    auth_type: AuthType
     terms_version: str
     displayName: Optional[str] = None
     username: Optional[str] = None
@@ -55,7 +56,7 @@ class RegisterBody(BaseModel):
 
 
 class LoginBody(BaseModel):
-    auth_type: str
+    auth_type: AuthType
     username: Optional[str] = None
     password: Optional[str] = None
     token: Optional[str] = None
