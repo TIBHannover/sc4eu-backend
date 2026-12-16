@@ -72,7 +72,7 @@ class OntologyIndexingModel(Base, ModelMixin):
                 ontology.project_id = project_id
                 ontology.uuid = ontology_id
                 # Update the ontology archive entry
-                updated_ontology = OntologyArchiveModel.update_existing_ontology_data(ontology_id, content, ontology_git_data)
+                updated_ontology = OntologyArchiveModel.update_existing_ontology_data(db_session, ontology_id, content, ontology_git_data)
                 if updated_ontology is None:
                     # If the ontology with the given ID does not exist, return None
                     return None

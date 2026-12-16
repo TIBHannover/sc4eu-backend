@@ -98,7 +98,7 @@ class UsersProjects(Base):
     @classmethod
     def update_user_projects(cls, db_session, user_uuid, projects_id):
         res = {"success": True}
-        user = db_session.query(UserModel).get_user_for_uuid(user_uuid)
+        user = UserModel.get_user_for_uuid(db_session, user_uuid)
         if not user:
             return {
                 "success": False,
@@ -172,15 +172,15 @@ class UsersProjects(Base):
         )
         if projects_all_users:
             for project_user in projects_all_users:
-                user = db_session.query(UserModel).get_user_detail_by_id(
-                    project_user.user_id
+                user = UserModel.get_user_detail_by_id(
+                    db_session, project_user.user_id
                 )
                 users.append(user)
         return users
 
     @classmethod
     def delete_user_from_project(cls, db_session, project_uuid, user_uuid):
-        user = db_session.query(UserModel).get_user_for_uuid(user_uuid)
+        user = UserModel.get_user_for_uuid(db_session, user_uuid)
         if not user:
             return {
                 "success": False,
@@ -192,7 +192,7 @@ class UsersProjects(Base):
 
     @classmethod
     def add_user_to_project(cls, db_session, project_uuid, user_uuid):
-        user = db_session.query(UserModel).get_user_for_uuid(user_uuid)
+        user = UserModel.get_user_for_uuid(db_session, user_uuid)
         if not user:
             return {
                 "success": False,
