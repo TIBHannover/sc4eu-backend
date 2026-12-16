@@ -2,51 +2,21 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
-import six
-from extensions import db
+from sqlalchemy import Column, DateTime
 from sqlalchemy.dialects.postgresql.base import UUID
 
 
 class ModelMixin(object):
-    __tablename__ = None
+    """Columns shared by most tables."""
 
-    id = db.Column(UUID(as_uuid=True), primary_key=True, default=uuid4)
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid4)
 
-    created_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(UTC))
-    updated_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
-
-    def save(self):
-        try:
-            self.updated_at = datetime.now(UTC)
-            db.session.add(self)
-            db.session.commit()
-        except:
-            db.session.rollback()
-            raise
-
-    def delete(self):
-        try:
-            db.session.delete(self)
-            db.session.commit()
-        except:
-            db.session.rollback()
-            raise
-
-    @classmethod
-    def get_all(cls):
-        return db.session.query(cls).all()
-
-    @classmethod
-    def count_all(cls):
-        return db.session.query(cls).count()
-
-    @classmethod
-    def get(cls, id_):
-        return db.session.query(cls).get(id_) if id_ else None
-
-    @classmethod
-    def query(cls):
-        return db.session.query(cls)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+    )
 
     def __repr__(self):
         return "<%s (id=%s)>" % (self.__class__.__name__, self.id)

@@ -1,13 +1,14 @@
-from extensions import db
+from extensions import Base
+from sqlalchemy import Column, ForeignKey, Integer
 
 from models.enums.user_role import UserRole
 
 
-class UsersRoles(db.Model):
+class UsersRoles(Base):
     __tablename__ = 'sc3_users_roles'
-    id = db.Column(db.Integer(), primary_key=True)
-    user_id = db.Column(db.Integer(), db.ForeignKey('sc3_user_model.hash_id', ondelete='CASCADE'))
-    role_id = db.Column(db.Integer(), db.ForeignKey('sc3_role_model.id', ondelete='CASCADE'))
+    id = Column(Integer(), primary_key=True)
+    user_id = Column(Integer(), ForeignKey('sc3_user_model.hash_id', ondelete='CASCADE'))
+    role_id = Column(Integer(), ForeignKey('sc3_role_model.id', ondelete='CASCADE'))
 
     @classmethod
     def delete_user_role(cls, db_session, user_id):

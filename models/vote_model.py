@@ -1,9 +1,10 @@
 from datetime import datetime, timedelta
 from uuid import uuid4
 
-from extensions import db
-from sqlalchemy import desc, func, select
+from extensions import Base
+from sqlalchemy import Column, Enum, ForeignKey, Integer, String, desc, func, select
 from sqlalchemy.dialects.postgresql.base import UUID
+from sqlalchemy.orm import relationship
 
 from . import DecisionModel
 from ._base import ModelMixin
@@ -13,28 +14,28 @@ from .enums.vote_status import VoteStatus
 from .enums.vote_type import VoteType
 
 
-class VoteModel(db.Model, ModelMixin):
+class VoteModel(Base, ModelMixin):
     __tablename__ = "sc3_vote_model"
 
-    id = db.Column("hash_id", db.Integer, primary_key=True, unique=True)
-    uuid = db.Column("uuid", UUID(as_uuid=True), unique=True, default=uuid4)
-    term_uuid = db.Column("term_uuid", UUID(as_uuid=True), nullable=False)
-    user_id = db.Column(
-        db.Integer, db.ForeignKey("sc3_user_model.hash_id"), nullable=False
+    id = Column("hash_id", Integer, primary_key=True, unique=True)
+    uuid = Column("uuid", UUID(as_uuid=True), unique=True, default=uuid4)
+    term_uuid = Column("term_uuid", UUID(as_uuid=True), nullable=False)
+    user_id = Column(
+        Integer, ForeignKey("sc3_user_model.hash_id"), nullable=False
     )
 
-    status = db.Column(db.Enum(VoteStatus), nullable=False)
-    type = db.Column(db.Enum(VoteType), nullable=False)
-    reason = db.Column(db.String, nullable=True)
+    status = Column(Enum(VoteStatus), nullable=False)
+    type = Column(Enum(VoteType), nullable=False)
+    reason = Column(String, nullable=True)
 
-    user = db.relationship("UserModel", back_populates="votes")
-    decisions = db.relationship(
+    user = relationship("UserModel", back_populates="votes")
+    decisions = relationship(
         "DecisionModel",
         back_populates="vote",
         lazy="dynamic",
         cascade="all, delete-orphan",
     )
-    discussion = db.relationship(
+    discussion = relationship(
         "DiscussionModel",
         back_populates="vote",
         uselist=False,

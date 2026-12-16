@@ -2,7 +2,7 @@ import os
 from contextlib import asynccontextmanager
 
 from errors import ApiError
-from extensions import SessionLocal, db, engine
+from extensions import Base, SessionLocal, engine
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from models import OntologyIndexingModel, ProjectModel, Role, UserModel
@@ -12,7 +12,7 @@ from views import routers
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Runs once on startup (was the __main__ block of app.py): tables and default data
-    db.metadata.create_all(engine)
+    Base.metadata.create_all(engine)
     with SessionLocal() as session:
         Role.initialize(session)
         UserModel.initialize_admin_user(session)

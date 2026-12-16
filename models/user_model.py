@@ -6,10 +6,12 @@ from uuid import UUID as UUID_TYPE
 from uuid import uuid4
 
 from errors import AccountDeactivatedError
-from extensions import db
+from extensions import Base
 from libgravatar import Gravatar
 from passlib.hash import sha256_crypt
+from sqlalchemy import Boolean, Column, DateTime, Integer, String
 from sqlalchemy.dialects.postgresql.base import UUID
+from sqlalchemy.orm import backref, relationship
 
 from ._base import ModelMixin
 from .role_model import Role
@@ -28,47 +30,47 @@ OAUTH_AUTH_TYPES = {AUTH_GITHUB, AUTH_GITLAB, AUTH_GOOGLE, AUTH_SAP, AUTH_LINKED
 TERMS_NOT_ACCEPTED = "The terms and conditions must be accepted"
 
 
-class UserModel(db.Model, ModelMixin):
+class UserModel(Base, ModelMixin):
     __tablename__ = "sc3_user_model"
 
-    id = db.Column("hash_id", db.Integer, primary_key=True, unique=True)
-    uuid = db.Column("uuid", UUID(as_uuid=True), unique=True, default=uuid4)
-    display_name = db.Column("display_name", db.String)
-    email_address = db.Column("email_address", db.String)
-    passwd_hash = db.Column("passwd_hash", db.String)
-    auth_type = db.Column("auth_type", db.String)
-    email_valid = db.Column("email_valid", db.Boolean, default=False)
-    active = db.Column("account_active", db.Boolean, default=True)
+    id = Column("hash_id", Integer, primary_key=True, unique=True)
+    uuid = Column("uuid", UUID(as_uuid=True), unique=True, default=uuid4)
+    display_name = Column("display_name", String)
+    email_address = Column("email_address", String)
+    passwd_hash = Column("passwd_hash", String)
+    auth_type = Column("auth_type", String)
+    email_valid = Column("email_valid", Boolean, default=False)
+    active = Column("account_active", Boolean, default=True)
 
-    anonymized_at = db.Column(
-        "anonymized_at", db.DateTime(timezone=True), nullable=True
+    anonymized_at = Column(
+        "anonymized_at", DateTime(timezone=True), nullable=True
     )
-    deletion_requested_at = db.Column(
-        "deletion_requested_at", db.DateTime(timezone=True), nullable=True
+    deletion_requested_at = Column(
+        "deletion_requested_at", DateTime(timezone=True), nullable=True
     )
-    deleted_at = db.Column("deleted_at", db.DateTime(timezone=True), nullable=True)
+    deleted_at = Column("deleted_at", DateTime(timezone=True), nullable=True)
 
-    terms_version = db.Column("terms_version", db.String, nullable=True)
-    terms_accepted_at = db.Column(
-        "terms_accepted_at", db.DateTime(timezone=True), nullable=True
+    terms_version = Column("terms_version", String, nullable=True)
+    terms_accepted_at = Column(
+        "terms_accepted_at", DateTime(timezone=True), nullable=True
     )
 
     # Relationships
-    roles = db.relationship(
+    roles = relationship(
         "Role",
         secondary="sc3_users_roles",
-        backref=db.backref("sc3_user_model", lazy="dynamic"),
+        backref=backref("sc3_user_model", lazy="dynamic"),
     )
-    votes = db.relationship(
+    votes = relationship(
         "VoteModel", back_populates="user", cascade="all, delete-orphan"
     )
-    decisions = db.relationship(
+    decisions = relationship(
         "DecisionModel", back_populates="user", cascade="all, delete-orphan"
     )
-    comments = db.relationship(
+    comments = relationship(
         "CommentModel", back_populates="user", cascade="all, delete-orphan"
     )
-    subscriptions = db.relationship(
+    subscriptions = relationship(
         "PushSubscriptionModel", back_populates="user", cascade="all, delete-orphan"
     )
 

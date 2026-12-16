@@ -1,24 +1,24 @@
 from uuid import uuid4
 
-from extensions import db
-from sqlalchemy import func
+from extensions import Base
+from sqlalchemy import Column, Integer, String, func
 
 from ._base import ModelMixin
 from .ontology_archive_model import OntologyArchiveModel
 from .project_model import ProjectModel
 
 
-class OntologyIndexingModel(db.Model, ModelMixin):
+class OntologyIndexingModel(Base, ModelMixin):
     __tablename__ = 'ontology_indexing_table'
 
-    id = db.Column('hash_id', db.Integer, primary_key=True, unique=True)
-    uuid = db.Column('uuid', db.String)
-    name = db.Column('ontology_name', db.String)
-    lookup_type = db.Column('ontology_lookup_type', db.String)
-    access_type = db.Column('ontology_access_type', db.String)
-    lookup_path = db.Column('ontology_lookup_path', db.String)
-    description = db.Column('ontology_description', db.String)
-    project_id = db.Column('project_id', db.String)
+    id = Column('hash_id', Integer, primary_key=True, unique=True)
+    uuid = Column('uuid', String)
+    name = Column('ontology_name', String)
+    lookup_type = Column('ontology_lookup_type', String)
+    access_type = Column('ontology_access_type', String)
+    lookup_path = Column('ontology_lookup_path', String)
+    description = Column('ontology_description', String)
+    project_id = Column('project_id', String)
 
     def __init__(self, name, lookup_type, access_type, lookup_path, uuid, description, project_id):
         self.name = name

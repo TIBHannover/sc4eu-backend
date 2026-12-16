@@ -1,22 +1,23 @@
-from extensions import db
+from extensions import Base
+from sqlalchemy import Column, Integer, PickleType, String
 
 from ._base import ModelMixin
 
 
-class OntologyArchiveModel(db.Model, ModelMixin):
+class OntologyArchiveModel(Base, ModelMixin):
     __tablename__ = 'ontology_archive_table'
 
-    id = db.Column('hash_id', db.Integer, primary_key=True, unique=True)
-    uuid_entry = db.Column('uuid_entry', db.String)
-    name = db.Column('ontology_name', db.String)
-    lookup_type = db.Column('ontology_lookup_type', db.String)
-    access_type = db.Column('ontology_access_type', db.String)
-    lookup_path = db.Column('ontology_lookup_path', db.String)
+    id = Column('hash_id', Integer, primary_key=True, unique=True)
+    uuid_entry = Column('uuid_entry', String)
+    name = Column('ontology_name', String)
+    lookup_type = Column('ontology_lookup_type', String)
+    access_type = Column('ontology_access_type', String)
+    lookup_path = Column('ontology_lookup_path', String)
     # using database entries for now.
-    ontology_data = db.Column('ontology_data', db.String)
-    ontology_git_data = db.Column('ontology_git_data', db.PickleType)
+    ontology_data = Column('ontology_data', String)
+    ontology_git_data = Column('ontology_git_data', PickleType)
 
-    # access_rights = db.Column('ontology_lookup_path', db.String)
+    # access_rights = Column('ontology_lookup_path', String)
     # we need some mechanism to determine who can access it (persons / groups)
 
     def __init__(self, name, lookup_type, access_type, lookup_path, uuid_entry, ontology_data, ontology_git_data):

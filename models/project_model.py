@@ -1,24 +1,25 @@
 from uuid import uuid4
 
-from extensions import db
-from sqlalchemy import func
+from extensions import Base
+from sqlalchemy.orm import backref, relationship
+from sqlalchemy import Column, Integer, String, func
 
 from ._base import ModelMixin
 
 
-class ProjectModel(db.Model, ModelMixin):
+class ProjectModel(Base, ModelMixin):
     __tablename__ = 'projects_table'
 
-    id = db.Column('hash_id', db.Integer, primary_key=True, unique=True)
-    uuid = db.Column('uuid', db.String)
-    name = db.Column('project_name', db.String)
-    description = db.Column('project_description', db.String)
-    access_type = db.Column('project_accesstype', db.String)
-    created_by = db.Column('created_by', db.String)
+    id = Column('hash_id', Integer, primary_key=True, unique=True)
+    uuid = Column('uuid', String)
+    name = Column('project_name', String)
+    description = Column('project_description', String)
+    access_type = Column('project_accesstype', String)
+    created_by = Column('created_by', String)
 
     # Relationships
-    ontologies = db.relationship('OntologyIndexingModel', secondary='sc3_project_ontologies',
-                                 backref=db.backref('projects_table', lazy='dynamic'))
+    ontologies = relationship('OntologyIndexingModel', secondary='sc3_project_ontologies',
+                                 backref=backref('projects_table', lazy='dynamic'))
 
     def __init__(self, name, uuid, description, access_type, created_by):
         self.name = name

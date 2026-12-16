@@ -1,18 +1,19 @@
-from extensions import db
+from extensions import Base
+from sqlalchemy import Column, ForeignKey, Integer
 from sqlalchemy.exc import SQLAlchemyError
 
 from .project_model import ProjectModel
 from .user_model import UserModel
 
 
-class UsersProjects(db.Model):
+class UsersProjects(Base):
     __tablename__ = "sc3_users_projects"
-    id = db.Column(db.Integer(), primary_key=True)
-    user_id = db.Column(
-        db.Integer(), db.ForeignKey("sc3_user_model.hash_id", ondelete="CASCADE")
+    id = Column(Integer(), primary_key=True)
+    user_id = Column(
+        Integer(), ForeignKey("sc3_user_model.hash_id", ondelete="CASCADE")
     )
-    project_id = db.Column(
-        db.Integer(), db.ForeignKey("projects_table.hash_id", ondelete="CASCADE")
+    project_id = Column(
+        Integer(), ForeignKey("projects_table.hash_id", ondelete="CASCADE")
     )
 
     @classmethod

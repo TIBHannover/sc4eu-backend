@@ -1,13 +1,15 @@
-from extensions import db
+from extensions import Base
+from sqlalchemy import Column, ForeignKey, Integer
+from sqlalchemy.orm import relationship
 
 
-class DiscussionModel(db.Model):
+class DiscussionModel(Base):
     __tablename__ = 'sc3_discussion_model'
 
-    vote_id = db.Column(db.Integer, db.ForeignKey('sc3_vote_model.hash_id'), primary_key=True)
+    vote_id = Column(Integer, ForeignKey('sc3_vote_model.hash_id'), primary_key=True)
 
-    vote = db.relationship('VoteModel', back_populates='discussion')
-    comments = db.relationship('CommentModel', back_populates='discussion', lazy='dynamic')
+    vote = relationship('VoteModel', back_populates='discussion')
+    comments = relationship('CommentModel', back_populates='discussion', lazy='dynamic')
 
     def __init__(self, **kwargs):
         super(DiscussionModel, self).__init__(**kwargs)

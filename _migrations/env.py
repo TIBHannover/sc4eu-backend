@@ -1,10 +1,10 @@
 import logging
 from logging.config import fileConfig
 
-# registers all tables on db.metadata
+# registers all tables on Base.metadata
 import models  # noqa: F401
 from alembic import context
-from extensions import db, engine
+from extensions import Base, engine
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -17,7 +17,7 @@ logger = logging.getLogger('alembic.env')
 config.set_main_option(
     'sqlalchemy.url',
     engine.url.render_as_string(hide_password=False).replace('%', '%%'))
-target_metadata = db.metadata
+target_metadata = Base.metadata
 
 
 def run_migrations_offline():

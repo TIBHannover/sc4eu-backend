@@ -1,11 +1,12 @@
-from extensions import db
+from extensions import Base
+from sqlalchemy import Column, Integer, String
 
 
 # Define the Role data-model
-class Role(db.Model):
+class Role(Base):
     __tablename__ = 'sc3_role_model'
-    id = db.Column('id', db.Integer(), primary_key=True)
-    name = db.Column('name', db.String(50), unique=True)
+    id = Column('id', Integer(), primary_key=True)
+    name = Column('name', String(50), unique=True)
 
     def __init__(self, role_name):
         self.name = role_name
