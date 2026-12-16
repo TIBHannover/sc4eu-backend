@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
-from sqlalchemy.dialects.postgresql.base import UUID
-from extensions import db
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from uuid import uuid4
+
 import six
+from extensions import db
+from sqlalchemy.dialects.postgresql.base import UUID
+
 
 class ModelMixin(object):
     __tablename__ = None

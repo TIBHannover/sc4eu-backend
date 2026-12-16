@@ -2,8 +2,8 @@ from uuid import uuid4
 
 from extensions import db
 
-from .ontology_indexing_model import OntologyIndexingModel
 from .ontology_archive_model import OntologyArchiveModel
+from .ontology_indexing_model import OntologyIndexingModel
 
 
 class ProjectOntology(db.Model):

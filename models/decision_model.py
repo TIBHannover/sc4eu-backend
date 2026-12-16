@@ -1,7 +1,10 @@
+from datetime import UTC, datetime
+
 from extensions import db
-from models._base import ModelMixin
 from sqlalchemy import UniqueConstraint
-from datetime import datetime, UTC
+
+from models._base import ModelMixin
+
 
 class DecisionModel(db.Model, ModelMixin):
     __tablename__ = 'sc3_decision_model'

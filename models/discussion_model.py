@@ -1,5 +1,6 @@
 from extensions import db
 
+
 class DiscussionModel(db.Model):
     __tablename__ = 'sc3_discussion_model'
 

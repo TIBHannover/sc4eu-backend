@@ -1,5 +1,6 @@
 from enum import Enum
 
+
 class UserRole(Enum):
     PUBLIC_USER = "public_user"
     MEMBER = "member"

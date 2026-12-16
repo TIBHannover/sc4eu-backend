@@ -1,14 +1,17 @@
+from datetime import datetime, timedelta
+from uuid import uuid4
+
 from extensions import db
+from sqlalchemy import desc, func, select
+from sqlalchemy.dialects.postgresql.base import UUID
+
 from . import DecisionModel
 from ._base import ModelMixin
-from sqlalchemy.dialects.postgresql.base import UUID
-from uuid import uuid4
-from sqlalchemy import select, func, desc
-from .dicsussion_model import DiscussionModel
+from .discussion_model import DiscussionModel
 from .enums.decision_choice import DecisionChoice
 from .enums.vote_status import VoteStatus
 from .enums.vote_type import VoteType
-from datetime import datetime, timedelta
+
 
 class VoteModel(db.Model, ModelMixin):
     __tablename__ = "sc3_vote_model"
@@ -111,19 +114,6 @@ class VoteModel(db.Model, ModelMixin):
         return db_session.query(VoteModel).filter_by(
             term_uuid=term_uuid, status=VoteStatus.UNDER_AGREEMENT
         ).first()
-
-    @classmethod
-    def get_last_non_active_consensus_for_term_uuid_fastapi(cls, term_uuid):
-        return (
-            VoteModel.query.filter(
-                VoteModel.term_uuid == term_uuid,
-                VoteModel.status.notin_(
-                    [VoteStatus.UNDER_AGREEMENT, VoteStatus.UNDER_REVISION]
-                ),
-            )
-            .order_by(VoteModel.created_at.desc())
-            .first()
-        )
 
     # initially intended to update all term field, now used only for term's status
     # if in a future an idea of updating other term fields arises, return must be updated

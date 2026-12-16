@@ -1,5 +1,7 @@
 from extensions import db
+
 from ._base import ModelMixin
+
 
 class PushSubscriptionModel(db.Model, ModelMixin):
     __tablename__ = 'sc3_push_subscription_model'
