@@ -1,45 +1,21 @@
-from typing import List, Optional
-from uuid import UUID
-
 from extensions import get_db
 from fastapi import APIRouter, Body, Depends, HTTPException
 from models.push_subscription_model import PushSubscriptionModel
 from models.user_model import UserModel
-from pydantic import BaseModel
+from schemas.notifications import (
+    NewMentionCommentRequest,
+    SubscribeRequest,
+    UnsubscribeRequest,
+    UpdateTermRequest,
+)
 from services.notifications import notify_new_comment, notify_term_update
 from sqlalchemy.orm import Session
 
-from models.enums.term_update_type import TermUpdateType
-
 notification_router = APIRouter(prefix="/api/push", tags=["notifications"])
-
-
-class PushSubscriptionKeys(BaseModel):
-    p256dh: str
-    auth: str
-
-class SubscribeObject(BaseModel):
-    user_uuid: UUID
-    endpoint: str
-    keys: PushSubscriptionKeys
-    reason: Optional[List[str]] = None
-
-class UnsubscribeObject(BaseModel):
-    endpoint: str
-
-class UpdateTermObject(BaseModel):
-    title: str
-    body: str
-    update_type: TermUpdateType
-    term_uuid: UUID
-class NewMentionCommentObject(BaseModel):
-    title: str
-    term_uuid: UUID
-    mentioned_user_uuids: List[UUID]
 
 @notification_router.post("/subscribe")
 async def create_new_push(
-    payload: SubscribeObject = Body(
+    payload: SubscribeRequest = Body(
         description="Body with choice, user_name and comment (optional)"
     ),
     db_session: Session = Depends(get_db),
@@ -70,7 +46,7 @@ async def create_new_push(
 
 @notification_router.post("/unsubscribe")
 async def remove_existing_push(
-    payload: UnsubscribeObject = Body(description="Endpoint associated with push subscription"),
+    payload: UnsubscribeRequest = Body(description="Endpoint associated with push subscription"),
     db_session: Session = Depends(get_db),
 ):
     print(f"Endpoint called with {payload.endpoint}")
@@ -80,7 +56,7 @@ async def remove_existing_push(
 
 @notification_router.post("/notifyTerms")
 async def notify_existing_terms(
-    payload: UpdateTermObject = Body(description="Update that happened with terms in vocabualary"),
+    payload: UpdateTermRequest = Body(description="Update that happened with terms in vocabualary"),
     db_session: Session = Depends(get_db),
 ):
     print(f"Endpoint called with {payload.title}")
@@ -89,7 +65,7 @@ async def notify_existing_terms(
 
 @notification_router.post("/notifyComments")
 async def notify_new_comments(
-    payload: NewMentionCommentObject = Body(description="New comment update object"),
+    payload: NewMentionCommentRequest = Body(description="New comment update object"),
     db_session: Session = Depends(get_db),
 ):
     print(f"Endpoint called with {payload.title}")
