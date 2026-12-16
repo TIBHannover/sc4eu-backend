@@ -100,7 +100,10 @@ class UserModel(Base, ModelMixin):
 
     @classmethod
     def get_header_info_for_user(cls, db_session, user_id, token):
-        token_valid = sha256_crypt.verify(user_id, token)
+        try:
+            token_valid = sha256_crypt.verify(user_id, token)
+        except ValueError:  # not a sha256_crypt hash at all
+            token_valid = False
         if token_valid:
             user = db_session.query(UserModel).filter_by(uuid=user_id).first()
             if user and not user.active:
