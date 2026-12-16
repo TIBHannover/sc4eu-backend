@@ -1,7 +1,6 @@
-from extensions import db
 from uuid import uuid4
 
-from flask import jsonify
+from extensions import db
 from sqlalchemy import func
 
 from ._base import ModelMixin
@@ -31,10 +30,10 @@ class OntologyIndexingModel(db.Model, ModelMixin):
         self.project_id = project_id
 
     @classmethod
-    def integrate_new_ontology(cls, name, lookup_type, access_type, path_to_data, description, content, project_id,
+    def integrate_new_ontology(cls, db_session, name, lookup_type, access_type, path_to_data, description, content, project_id,
                                ontology_git_data):
 
-        if cls.is_ontology_already_uploaded(name, project_id):
+        if cls.is_ontology_already_uploaded(db_session, name, project_id):
             return None
         uuid_entry = uuid4()
 
@@ -42,22 +41,22 @@ class OntologyIndexingModel(db.Model, ModelMixin):
                                           lookup_path=path_to_data, uuid=uuid_entry, description=description,
                                           project_id=project_id)
 
-        OntologyArchiveModel.create_new_ontology_data_entry(name=name, lookup_type=lookup_type, access_type=access_type,
+        OntologyArchiveModel.create_new_ontology_data_entry(db_session, name=name, lookup_type=lookup_type, access_type=access_type,
                                                             path_to_data=path_to_data, uuid_entry=uuid_entry,
                                                             content=content, ontology_git_data=ontology_git_data)
 
         # saving entry
-        db.session.add(new_entry)
-        db.session.commit()
+        db_session.add(new_entry)
+        db_session.commit()
 
         return True
     
     
     @classmethod
-    def update_existing_ontology(cls, name, lookup_type, access_type, path_to_data, description, content, project_id, ontology_id,
+    def update_existing_ontology(cls, db_session, name, lookup_type, access_type, path_to_data, description, content, project_id, ontology_id,
                                ontology_git_data):
 
-        ontology = cls.get_ontology_if_exists(name, project_id)
+        ontology = cls.get_ontology_if_exists(db_session, name, project_id)
         if ontology is not None:
             # If an ontology with the same name is already uploaded for the project
             if ontology.uuid == ontology_id:
@@ -87,37 +86,37 @@ class OntologyIndexingModel(db.Model, ModelMixin):
             return None
 
     @classmethod
-    def delete_ontology_index(cls, ontology_id):
+    def delete_ontology_index(cls, db_session, ontology_id):
         # Delete from OntologyIndexingModel
         # Delete from OntologyArchiveModel
         # Delete from DB
-        ontology_to_delete_exists = db.session.query(OntologyIndexingModel.uuid).filter_by(
+        ontology_to_delete_exists = db_session.query(OntologyIndexingModel.uuid).filter_by(
             uuid=ontology_id).first() is not None
 
         if ontology_to_delete_exists:
             # would remove it from index
-            to_delete_entry = db.session.query(OntologyIndexingModel).filter_by(uuid=ontology_id).first()
-            db.session.delete(to_delete_entry)
-            db.session.commit()
-            OntologyArchiveModel.delete_ontology_byID(ontology_id)
+            to_delete_entry = db_session.query(OntologyIndexingModel).filter_by(uuid=ontology_id).first()
+            db_session.delete(to_delete_entry)
+            db_session.commit()
+            OntologyArchiveModel.delete_ontology_byID(db_session, ontology_id)
 
     #         ontology_to_delete.delete()
-    #         db.session.delete(ontology_to_delete)
-    #         db.session.commit()
+    #         db_session.delete(ontology_to_delete)
+    #         db_session.commit()
     #         ontology_to_delete.delete()
 
     @classmethod
-    def get_ontology_index(cls, project_id):
+    def get_ontology_index(cls, db_session, project_id):
         # TODO: this should return Ontologies only for a give project
         # if project_id == "None":
         #     return False
-        return OntologyIndexingModel.query.filter_by(project_id=project_id).order_by(
+        return db_session.query(OntologyIndexingModel).filter_by(project_id=project_id).order_by(
             OntologyIndexingModel.created_at.desc()).all()
 
         #return OntologyIndexingModel.query.order_by(OntologyIndexingModel.created_at.desc()).all()
 
     @classmethod
-    def initializeDefaultData(cls):
+    def initializeDefaultData(cls, db_session):
         # test with example data first.
         ontology_name = "EXAMPLE"
         results = open("defaultData/example.ttl", encoding="utf8", mode='r')
@@ -128,14 +127,14 @@ class OntologyIndexingModel(db.Model, ModelMixin):
         access_type = 'public'
         lookup_path = 'internal'
         ontology_git_data = 'none'
-        project_id = ProjectModel.get_project_by_name("Default").uuid
-        does_exist = db.session.query(OntologyIndexingModel.name).filter_by(
+        project_id = ProjectModel.get_project_by_name(db_session, "Default").uuid
+        does_exist = db_session.query(OntologyIndexingModel.name).filter_by(
             name=ontology_name).first() is not None
 
         if does_exist:
             print("Ontology already exists: " + ontology_name)
         else:
-            cls.integrate_new_ontology(name=ontology_name, lookup_type=lookup_type, access_type=access_type,
+            cls.integrate_new_ontology(db_session, name=ontology_name, lookup_type=lookup_type, access_type=access_type,
                                        path_to_data=lookup_path, description="EXAMPLE", content=data,
                                        project_id=project_id, ontology_git_data=ontology_git_data)
 
@@ -144,12 +143,12 @@ class OntologyIndexingModel(db.Model, ModelMixin):
         results = open("defaultData/DigitalReference.ttl", encoding="utf8", mode='r')
         data = results.read()
         results.close()
-        does_exist = db.session.query(OntologyIndexingModel.name).filter_by(
+        does_exist = db_session.query(OntologyIndexingModel.name).filter_by(
             name=ontology_name).first() is not None
         if does_exist:
             print("Ontology already exists: " + ontology_name)
         else:
-            cls.integrate_new_ontology(name=ontology_name, lookup_type=lookup_type, access_type=access_type,
+            cls.integrate_new_ontology(db_session, name=ontology_name, lookup_type=lookup_type, access_type=access_type,
                                        path_to_data=lookup_path, description="DIGITAL REFERENCE TEST", content=data,
                                        project_id=project_id, ontology_git_data=ontology_git_data)
 
@@ -158,19 +157,19 @@ class OntologyIndexingModel(db.Model, ModelMixin):
         results = open("defaultData/advanceExample.ttl", encoding="utf8", mode='r')
         data = results.read()
         results.close()
-        does_exist = db.session.query(OntologyIndexingModel.name).filter_by(
+        does_exist = db_session.query(OntologyIndexingModel.name).filter_by(
             name=ontology_name).first() is not None
         if does_exist:
             print("Ontology already exists: " + ontology_name)
         else:
-            cls.integrate_new_ontology(name=ontology_name, lookup_type=lookup_type, access_type=access_type,
+            cls.integrate_new_ontology(db_session, name=ontology_name, lookup_type=lookup_type, access_type=access_type,
                                        path_to_data=lookup_path, description="Advanced Example Ontology", content=data,
                                        project_id=project_id, ontology_git_data=ontology_git_data)
 
     @classmethod
-    def is_ontology_already_uploaded(cls, name, project_id):
+    def is_ontology_already_uploaded(cls, db_session, name, project_id):
         # Check if ontology with same name is already uploaded for the project
-        project_id_ontologies = db.session.query(OntologyIndexingModel).filter_by(project_id=project_id).all()
+        project_id_ontologies = db_session.query(OntologyIndexingModel).filter_by(project_id=project_id).all()
 
         for ontology in project_id_ontologies:
             if ontology.name.lower() == name.lower():
@@ -178,9 +177,9 @@ class OntologyIndexingModel(db.Model, ModelMixin):
                 return True
             
     @classmethod
-    def get_ontology_if_exists(cls, name, project_id):
+    def get_ontology_if_exists(cls, db_session, name, project_id):
         # Check if ontology with same name is already uploaded for the project
-        project_id_ontologies = db.session.query(OntologyIndexingModel).filter_by(project_id=project_id).all()
+        project_id_ontologies = db_session.query(OntologyIndexingModel).filter_by(project_id=project_id).all()
 
         for ontology in project_id_ontologies:
             if ontology.name.lower() == name.lower():
@@ -190,13 +189,13 @@ class OntologyIndexingModel(db.Model, ModelMixin):
         return None
     
     @classmethod
-    def get_ontology_by_id(cls, ontology_id):
+    def get_ontology_by_id(cls, db_session, ontology_id):
         # Check if ontology with same name is already uploaded for the project
-        ontology = db.session.query(OntologyIndexingModel).filter_by(uuid=ontology_id).first()
+        ontology = db_session.query(OntologyIndexingModel).filter_by(uuid=ontology_id).first()
         return ontology
     
     @classmethod
-    def get_ontology_by_name(cls, name):
+    def get_ontology_by_name(cls, db_session, name):
         # Check if ontology with same name is already uploaded for the project
-        ontology = db.session.query(OntologyIndexingModel).filter_by(name=name).first()
+        ontology = db_session.query(OntologyIndexingModel).filter_by(name=name).first()
         return ontology    

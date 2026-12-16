@@ -1,4 +1,5 @@
 from extensions import db
+
 from ._base import ModelMixin
 
 
@@ -28,7 +29,7 @@ class OntologyArchiveModel(db.Model, ModelMixin):
         self.ontology_git_data = ontology_git_data
 
     @classmethod
-    def create_new_ontology_data_entry(cls, name, lookup_type, access_type, path_to_data, uuid_entry, content,
+    def create_new_ontology_data_entry(cls, db_session, name, lookup_type, access_type, path_to_data, uuid_entry, content,
                                        ontology_git_data):
         if lookup_type == 'local' and path_to_data == 'internal' and access_type == 'public' and content:
             # -- create the table entry
@@ -36,8 +37,8 @@ class OntologyArchiveModel(db.Model, ModelMixin):
                                              lookup_path=path_to_data, uuid_entry=uuid_entry, ontology_data=content,
                                              ontology_git_data=ontology_git_data)
 
-            db.session.add(new_entry)
-            db.session.commit()
+            db_session.add(new_entry)
+            db_session.commit()
         # maybe not relevant right now , but later!
         if ((lookup_type == 'online' or lookup_type == 'online-gitlab') and access_type == "public"):
             data = cls.integrate_new_ontology_data(path_to_data)
@@ -48,30 +49,11 @@ class OntologyArchiveModel(db.Model, ModelMixin):
             new_entry = OntologyArchiveModel(name=name, lookup_type=lookup_type, access_type=access_type,
                                              lookup_path=path_to_data, uuid_entry=uuid_entry, ontology_data=content,
                                              ontology_git_data=ontology_git_data)
-            db.session.add(new_entry)
-            db.session.commit()
-
-    # @classmethod
-    # def update_existing_ontology_data(cls, ontology_id, content, ontology_git_data):
-    #     # Fetch the ontology entry by ID
-    #     ontology_to_update = db.session.query(OntologyArchiveModel).filter_by(uuid_entry=ontology_id).first()
-
-    #     if ontology_to_update:
-    #         # Update only the provided fields
-    #         if content is not None:
-    #             ontology_to_update.ontology_data = content
-    #         if ontology_git_data is not None:
-    #             ontology_to_update.ontology_git_data = ontology_git_data
-
-    #         # Commit the changes
-    #         db.session.commit()
-    #         return ontology_to_update
-    #     else:
-    #         # If the ontology with the given ID does not exist, return None
-    #         return None
+            db_session.add(new_entry)
+            db_session.commit()
     
     @classmethod
-    def update_existing_ontology_data(cls, ontology_id, content=None, ontology_git_data=None):
+    def update_existing_ontology_data(cls, db_session, ontology_id, content=None, ontology_git_data=None):
         """
         Updates the ontology entry with the given ID. Only non-None fields will be updated.
 
@@ -83,7 +65,7 @@ class OntologyArchiveModel(db.Model, ModelMixin):
         Returns:
             The updated ontology object, or None if not found.
         """
-        ontology_entry = db.session.query(OntologyArchiveModel).filter_by(uuid_entry=ontology_id).first()
+        ontology_entry = db_session.query(OntologyArchiveModel).filter_by(uuid_entry=ontology_id).first()
 
         if not ontology_entry:
             return None
@@ -95,9 +77,9 @@ class OntologyArchiveModel(db.Model, ModelMixin):
 
         if content is not None or ontology_git_data is not None:
             try:
-                db.session.commit()
+                db_session.commit()
             except Exception:
-                db.session.rollback()
+                db_session.rollback()
                 raise
 
         return ontology_entry
@@ -107,25 +89,23 @@ class OntologyArchiveModel(db.Model, ModelMixin):
         return "This is our data Blog, Hello Ontology"
 
     @classmethod
-    def get_ontology_from_archive(cls, ontology_id):
-        return OntologyArchiveModel.query.filter_by(uuid_entry=ontology_id).first()
+    def get_ontology_from_archive(cls, db_session, ontology_id):
+        return db_session.query(OntologyArchiveModel).filter_by(uuid_entry=ontology_id).first()
 
     @classmethod
-    def get_all_ontology_from_archive(cls, ontology_id):
-        return OntologyArchiveModel.query.all()
+    def get_all_ontology_from_archive(cls, db_session, ontology_id):
+        return db_session.query(OntologyArchiveModel).all()
 
     @classmethod
-    def get_ontology_git_Data(cls, ontology_id):
-        ontology_data = db.session.query(OntologyArchiveModel).filter_by(uuid_entry=ontology_id).first()
-        return ontology_data.ontology_git_data
+    def get_ontology_git_Data(cls, db_session, ontology_id):
+        return db_session.query(OntologyArchiveModel).filter_by(uuid_entry=ontology_id).first()
 
     @classmethod
-    def delete_ontology_byID(cls, ontology_id):
-        # check if threre is data for id
-        ontology_to_delete_exists = db.session.query(OntologyArchiveModel.uuid_entry).filter_by(
+    def delete_ontology_byID(cls, db_session, ontology_id):
+        ontology_to_delete_exists = db_session.query(OntologyArchiveModel.uuid_entry).filter_by(
             uuid_entry=ontology_id).first() is not None
 
         if ontology_to_delete_exists:
-            to_delete_entry = db.session.query(OntologyArchiveModel).filter_by(uuid_entry=ontology_id).first()
-            db.session.delete(to_delete_entry)
-            db.session.commit()
+            to_delete_entry = db_session.query(OntologyArchiveModel).filter_by(uuid_entry=ontology_id).first()
+            db_session.delete(to_delete_entry)
+            db_session.commit()

@@ -11,31 +11,30 @@ class Role(db.Model):
         self.name = role_name
 
     @classmethod
-    def role_exists(cls, role_name):
-        role = db.session.query(cls).filter_by(name=role_name).first()
+    def role_exists(cls, db_session, role_name):
+        role = db_session.query(cls).filter_by(name=role_name).first()
         if role:
             return True
         else:
             return False
 
     @classmethod
-    def get_all_roles(cls):
-        return Role.query.order_by(Role.name).all()
+    def get_all_roles(cls, db_session):
+        return db_session.query(Role).order_by(Role.name).all()
 
     @classmethod
-    def create_role(cls, role_name):
+    def create_role(cls, db_session, role_name):
         # role exists?
-        if not cls.role_exists(role_name):
+        if not cls.role_exists(db_session, role_name):
             new_role = cls(role_name=role_name)
-            db.session.add(new_role)
-            db.session.commit()
-            print("added new role")
+            db_session.add(new_role)
+            db_session.commit()
 
     @classmethod
-    def initialize(cls):
-        Role.create_role("Public User")
-        Role.create_role("Member")
-        Role.create_role("System Admin")
-        Role.create_role("Project Admin")
+    def initialize(cls, db_session):
+        Role.create_role(db_session, "Public User")
+        Role.create_role(db_session, "Member")
+        Role.create_role(db_session, "System Admin")
+        Role.create_role(db_session, "Project Admin")
 
 
