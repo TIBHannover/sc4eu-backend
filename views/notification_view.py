@@ -61,7 +61,7 @@ async def notify_existing_terms(
 ):
     print(f"Endpoint called with {payload.title}")
 
-    notify_term_update(db_session, payload.title, payload.body, payload.term_uuid, payload.update_type)
+    notify_term_update(db_session, payload.title, payload.body, payload.update_type)
 
 @notification_router.post("/notifyComments")
 async def notify_new_comments(

@@ -2,7 +2,6 @@ import os
 from typing import Optional
 from urllib.parse import urlparse
 
-from models.enums.term_update_type import TermUpdateType
 from models.push_subscription_model import PushSubscriptionModel
 from models.user_model import UserModel
 
@@ -74,10 +73,9 @@ def make_notify(db_session, payload, user_uuids: list | None = None):
     }
 
 
-def notify_term_update(db_session, title, body, term_uuid, type):
-    notification_url = f"{CLIENT_PUBLIC_URL}/vocabulary_support/terms/{term_uuid}"
-    if type == TermUpdateType.Delete:
-        notification_url = f"{CLIENT_PUBLIC_URL}/vocabulary_support/"
+def notify_term_update(db_session, title, body, type):
+    # One notification can cover several terms (batch create/delete), so it always leads to the main table
+    notification_url = f"{CLIENT_PUBLIC_URL}/vocabulary_support/"
 
     payload = {
         "title": title,
