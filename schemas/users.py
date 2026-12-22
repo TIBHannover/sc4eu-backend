@@ -117,3 +117,53 @@ class RoleResponse(BaseModel):
 
     role: str = Field(validation_alias="name")
     role_id: int = Field(validation_alias="id")
+
+
+class AuthResponse(BaseModel):
+    """Result of a registration or login: the Express server creates the login token from it."""
+
+    user_id: str
+    bToken: str
+    terms_version: Optional[str] = None
+
+
+class HeaderResponse(BaseModel):
+    displayName: Optional[str] = None
+    userEmail: Optional[str] = None
+    gravatarId: str
+    userId: str
+    role: Optional[str] = None
+
+
+class ProfileData(BaseModel):
+    """Private fields are only set if the token belongs to the user."""
+
+    name: Optional[str] = None
+    gravatarId: str
+    email: Optional[str] = None
+    auth_type: Optional[str] = None
+    valid_email: Optional[bool] = None
+
+
+class ProfileResponse(BaseModel):
+    user: ProfileData
+
+
+class TermsAcceptedResponse(BaseModel):
+    terms_version: str
+
+
+class EmailLookupResponse(BaseModel):
+    """exists=False is a normal answer, not an error."""
+
+    exists: bool
+    user_id: Optional[str] = None
+    display_name: Optional[str] = None
+
+
+class ProjectDetailResponse(BaseModel):
+    uuid: str
+    name: Optional[str] = None
+    description: Optional[str] = None
+    accessType: Optional[str] = None
+    createdBy: Optional[str] = None
