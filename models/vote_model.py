@@ -12,6 +12,12 @@ from .discussion_model import DiscussionModel
 from .enums.decision_choice import DecisionChoice
 from .enums.vote_status import VoteStatus
 from .enums.vote_type import VoteType
+from utils.exceptions.consensus_exceptions import (
+    ActiveVoteExistsException,
+    VoteAlreadyClosedException,
+    VoteNotActiveException,
+    VoteNotFoundException,
+)
 
 
 class VoteModel(Base, ModelMixin):
@@ -77,12 +83,11 @@ class VoteModel(Base, ModelMixin):
     def initiate_new_vote_fastapi(cls, db_session, term_uuid, assignee, vote_type, vote_reason):
         try:
             existing_vote = VoteModel.get_active_vote_for_term_uuid_fastapi(db_session, term_uuid)
-            print(existing_vote)
             if existing_vote:
-                return None
+                raise ActiveVoteExistsException(term_uuid)
 
             new_entry = VoteModel()
-            new_entry.type = VoteType[vote_type]
+            new_entry.type = VoteType(vote_type)
             new_entry.reason = vote_reason
             new_entry.term_uuid = term_uuid
             new_entry.status = VoteStatus.UNDER_AGREEMENT
@@ -90,7 +95,6 @@ class VoteModel(Base, ModelMixin):
             new_entry.user = assignee
             new_entry.decisions = []
 
-            print(new_entry)
             db_session.add(new_entry)
             db_session.commit()
             return new_entry
@@ -116,22 +120,21 @@ class VoteModel(Base, ModelMixin):
             term_uuid=term_uuid, status=VoteStatus.UNDER_AGREEMENT
         ).first()
 
-    # initially intended to update all term field, now used only for term's status
-    # if in a future an idea of updating other term fields arises, return must be updated
-    # for now will only be used with term's status
     @classmethod
     def update_vote(cls, db_session, vote, **fields_to_update):
         for key, value in fields_to_update.items():
-            if hasattr(vote, key):
-                setattr(vote, key, value)
-            else:
-                return {"error": f"Vote does not have an attribute: {key}"}
+            if not hasattr(vote, key):
+                raise AttributeError(f"Vote does not have an attribute: {key}")
+            setattr(vote, key, value)
 
         db_session.commit()
-        return {"success": f"Vote {vote.uuid} updated", "status": vote.status.value}
+        return vote
 
     @classmethod
     def admin_close_vote(cls, db_session, vote):
+        if vote.status in (VoteStatus.ACCEPT, VoteStatus.CLOSED):
+            raise VoteAlreadyClosedException(vote.uuid)
+
         approved = sum(d.choice == DecisionChoice.APPROVE.value for d in vote.decisions)
         rejected = sum(d.choice == DecisionChoice.REJECT.value for d in vote.decisions)
         total = approved + rejected
@@ -147,7 +150,7 @@ class VoteModel(Base, ModelMixin):
 
         if total < threshold:
             return VoteModel.update_vote(db_session, vote, status=VoteStatus.CLOSED)
-            
+
         majority = total * 3 / 4
         if approved > majority:
             status = VoteStatus.ACCEPT
@@ -161,22 +164,17 @@ class VoteModel(Base, ModelMixin):
         vote = VoteModel.get_vote_by_uuid_fastapi(db_session, vote_uuid)
 
         if not vote:
-            return {"error": f"Vote with {vote_uuid} not found"}
+            raise VoteNotFoundException(vote_uuid)
+
+        if vote.status != VoteStatus.UNDER_AGREEMENT:
+            raise VoteNotActiveException(vote.uuid)
 
         decision = vote.decisions.filter_by(user_id=user.id).first()
 
         if decision:
-            DecisionModel.update_user_decision(db_session, decision, choice, comment)
-            return {
-                "success": f"Decision for {vote.uuid} updated with {user.id} choice"
-            }
+            return DecisionModel.update_user_decision(db_session, decision, choice, comment)
 
-        # If decision does not exist → create it
-        DecisionModel.add_decision(db_session, vote, user, choice, comment)
-
-        return {
-            "success": f"Decision created for vote {vote.uuid} with {user.id}"
-        }
+        return DecisionModel.add_decision(db_session, vote, user, choice, comment)
 
     # Should have a delta equal to 7 days. Currently, has period of last year
     @classmethod
