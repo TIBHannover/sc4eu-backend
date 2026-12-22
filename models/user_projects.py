@@ -4,6 +4,12 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .project_model import ProjectModel
 from .user_model import UserModel
+from utils.exceptions.project_exceptions import (
+    ProjectNotFoundException,
+    UserAlreadyInProjectException,
+    UserNotInProjectException,
+)
+from utils.exceptions.user_exceptions import UserNotFoundException
 
 
 class UsersProjects(Base):
@@ -17,52 +23,13 @@ class UsersProjects(Base):
     )
 
     @classmethod
-    def delete_user_project(cls, db_session, user_id):
-        user_project_to_delete_exists = (
-            db_session.query(UsersProjects).filter_by(user_id=user_id).first()
-            is not None
-        )
-
-        if user_project_to_delete_exists:
-            to_delete_entries = (
-                db_session.query(UsersProjects).filter_by(user_id=user_id).all()
-            )
-
-            for delete_entry in to_delete_entries:
-                db_session.delete(delete_entry)
-                db_session.commit()
-                return True
-            return False
-        return True
-
-    @classmethod
     def delete_project_user(cls, db_session, project_id, user_id):
-
-        project_user_to_delete_exists = (
-            db_session.query(UsersProjects)
-            .filter_by(project_id=project_id, user_id=user_id)
-            .first()
-            is not None
-        )
-
-        if project_user_to_delete_exists:
-            to_delete_entry = (
-                db_session.query(UsersProjects)
-                .filter_by(project_id=project_id, user_id=user_id)
-                .first()
-            )
-            db_session.delete(to_delete_entry)
-            db_session.commit()
-            return True
-        return False
-
-    @classmethod
-    def delete_user_projects(cls, db_session, user_id):
-        res = {"success": True}
-        result = cls.delete_user_project(db_session, user_id)
-        if not result:
+        entry = db_session.query(UsersProjects).filter_by(project_id=project_id, user_id=user_id).first()
+        if entry is None:
             return False
-        return res
+        db_session.delete(entry)
+        db_session.commit()
+        return True
 
     @classmethod
     def add_user_project(cls, db_session, user_id, project_id):
@@ -72,71 +39,34 @@ class UsersProjects(Base):
         try:
             db_session.add(new_entry)
             db_session.commit()
-        except SQLAlchemyError as e:
-            return False
-        return True
+        except SQLAlchemyError:
+            db_session.rollback()
+            raise
+        return new_entry
 
+    # Replaces all projects of the user with the given list
     @classmethod
-    def add_user_projects(cls, db_session, user_id, projects_uuid):
-        res = {"success": True}
-        for project_uuid in projects_uuid:
-            project_id = ProjectModel.get_project_id_for_uuid(db_session, project_uuid)
-            user_project_to_add_does_not_exists = (
-                db_session.query(UsersProjects)
-                .filter_by(user_id=user_id, project_id=project_id)
-                .first()
-                is None
-            )
-            if user_project_to_add_does_not_exists:
-                result = cls.add_user_project(db_session, user_id, project_id)
-                if not result:
-                    return False
-        return res
-
-    # This method first delete all existing user projects and then
-    # it adds the new list. Maybe Not the Most efficient way, so make it more efficient
-    @classmethod
-    def update_user_projects(cls, db_session, user_uuid, projects_id):
-        res = {"success": True}
+    def update_user_projects(cls, db_session, user_uuid, projects_uuid):
         user = UserModel.get_user_for_uuid(db_session, user_uuid)
         if not user:
-            return {
-                "success": False,
-                "error": f"Not user found by {user_uuid}",
-            }
-        # Get all projects for this user_id
-        user_all_projects = (
-            db_session.query(UsersProjects).filter_by(user_id=user.id).all()
-        )
+            raise UserNotFoundException(user_uuid)
 
-        # if user_all_projects is empty, Nothing to delete
-        if user_all_projects:
-            res = cls.delete_user_projects(db_session, user.id)
-            if not res:
-                return {
-                    "success": False,
-                    "error": "Something went wrong while updating user projects",
-                }
+        # resolve all projects first: nothing is changed if one of them does not exist
+        project_ids = []
+        for project_uuid in projects_uuid or []:
+            project_id = ProjectModel.get_project_id_for_uuid(db_session, project_uuid)
+            if project_id is None:
+                raise ProjectNotFoundException(project_uuid)
+            project_ids.append(project_id)
 
-        # if project_id is null nothing to add
-        if projects_id:
-            res = cls.add_user_projects(db_session, user.id, projects_id)
-            if not res:
-                return {
-                    "success": False,
-                    "error": "Something went wrong while updating user projects",
-                }
-        return res
-
-    # This method update all projects for all modified users
-    # This method may not be used for now. Maybe in future if we want to do batch update
-    @classmethod
-    def update_users_projects(cls, db_session, users_id, projects_id):
-        res = False
-        for user_id in users_id:
-            # Get all projects for this user_id
-            res = cls.update_user_projects(db_session, user_id, projects_id)
-        return res
+        try:
+            db_session.query(UsersProjects).filter_by(user_id=user.id).delete()
+            for project_id in set(project_ids):
+                db_session.add(UsersProjects(user_id=user.id, project_id=project_id))
+            db_session.commit()
+        except SQLAlchemyError:
+            db_session.rollback()
+            raise
 
     @classmethod
     def get_user_projects(cls, db_session, user_id):
@@ -161,7 +91,8 @@ class UsersProjects(Base):
         if user_all_projects:
             for user_project in user_all_projects:
                 project = ProjectModel.get_project_detail_by_id(db_session, user_project.project_id)
-                projectsDetail.append(project)
+                if project:
+                    projectsDetail.append(project)
         return projectsDetail
 
     @classmethod
@@ -175,37 +106,33 @@ class UsersProjects(Base):
                 user = UserModel.get_user_detail_by_id(
                     db_session, project_user.user_id
                 )
-                users.append(user)
+                if user:
+                    users.append(user)
         return users
 
     @classmethod
     def delete_user_from_project(cls, db_session, project_uuid, user_uuid):
         user = UserModel.get_user_for_uuid(db_session, user_uuid)
         if not user:
-            return {
-                "success": False,
-                "error": f"Not user found by {user_uuid}",
-            }
-        projectId = ProjectModel.get_project_id_for_uuid(db_session, project_uuid)
-        res = cls.delete_project_user(db_session, projectId, user.id)
-        return {"result": res}
+            raise UserNotFoundException(user_uuid)
+        project_id = ProjectModel.get_project_id_for_uuid(db_session, project_uuid)
+        if project_id is None:
+            raise ProjectNotFoundException(project_uuid)
+        if not cls.delete_project_user(db_session, project_id, user.id):
+            raise UserNotInProjectException(user_uuid, project_uuid)
 
     @classmethod
     def add_user_to_project(cls, db_session, project_uuid, user_uuid):
         user = UserModel.get_user_for_uuid(db_session, user_uuid)
         if not user:
-            return {
-                "success": False,
-                "error": f"Not user found by {user_uuid}",
-            }
-        projectId = ProjectModel.get_project_id_for_uuid(db_session, project_uuid)
+            raise UserNotFoundException(user_uuid)
+        project_id = ProjectModel.get_project_id_for_uuid(db_session, project_uuid)
+        if project_id is None:
+            raise ProjectNotFoundException(project_uuid)
 
-        project_user_not_exists = (
-            db_session.query(UsersProjects)
-            .filter_by(project_id=projectId, user_id=user.id)
-            .first()
-            is None
+        already_member = (
+            db_session.query(UsersProjects).filter_by(project_id=project_id, user_id=user.id).first() is not None
         )
-        if project_user_not_exists:
-            res = cls.add_user_project(db_session, user.id, projectId)
-            return {"result": res}
+        if already_member:
+            raise UserAlreadyInProjectException(user_uuid, project_uuid)
+        cls.add_user_project(db_session, user.id, project_id)

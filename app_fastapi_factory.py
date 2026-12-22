@@ -1,10 +1,8 @@
 import os
 from contextlib import asynccontextmanager
 
-from errors import ApiError
 from extensions import Base, SessionLocal, engine
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI
 from models import OntologyIndexingModel, ProjectModel, Role, UserModel
 from views import routers
 
@@ -25,11 +23,6 @@ async def lifespan(app: FastAPI):
 fastapi_app = FastAPI(title="Ontology Data Infrastructure", lifespan=lifespan)
 for router in routers:
     fastapi_app.include_router(router)
-
-
-@fastapi_app.exception_handler(ApiError)
-async def api_error_handler(request: Request, exc: ApiError):
-    return JSONResponse(status_code=exc.status, content=exc.to_dict())
 
 
 @fastapi_app.get("/")

@@ -45,6 +45,7 @@ class DecisionModel(Base, ModelMixin):
         new_entry.vote.updated_at = datetime.now(UTC)
         db_session.add(new_entry)
         db_session.commit()
+        return new_entry
 
     @classmethod
     def update_user_decision(cls, db_session, decision, choice, comment):
@@ -52,3 +53,4 @@ class DecisionModel(Base, ModelMixin):
         decision.comment = comment
         decision.vote.updated_at = datetime.now(UTC)
         db_session.commit()
+        return decision

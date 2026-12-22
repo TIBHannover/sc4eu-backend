@@ -22,7 +22,7 @@ class UpdateTermRequest(BaseModel):
     title: str
     body: str
     update_type: TermUpdateType
-    term_uuid: UUID
+    term_uuids: List[UUID]
 class NewMentionCommentRequest(BaseModel):
     title: str
     term_uuid: UUID

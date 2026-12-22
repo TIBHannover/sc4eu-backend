@@ -3,6 +3,8 @@ from uuid import uuid4
 from extensions import Base
 from sqlalchemy import Column, Integer, String, func
 
+from utils.exceptions.ontology_exceptions import OntologyAlreadyExistsException, OntologyNotFoundException
+
 from ._base import ModelMixin
 from .ontology_archive_model import OntologyArchiveModel
 from .project_model import ProjectModel
@@ -34,7 +36,7 @@ class OntologyIndexingModel(Base, ModelMixin):
                                ontology_git_data):
 
         if cls.is_ontology_already_uploaded(db_session, name, project_id):
-            return None
+            raise OntologyAlreadyExistsException(name)
         uuid_entry = uuid4()
 
         new_entry = OntologyIndexingModel(name=name, lookup_type=lookup_type, access_type=access_type,
@@ -49,7 +51,7 @@ class OntologyIndexingModel(Base, ModelMixin):
         db_session.add(new_entry)
         db_session.commit()
 
-        return True
+        return new_entry
     
     
     @classmethod
@@ -57,53 +59,34 @@ class OntologyIndexingModel(Base, ModelMixin):
                                ontology_git_data):
 
         ontology = cls.get_ontology_if_exists(db_session, name, project_id)
-        if ontology is not None:
-            # If an ontology with the same name is already uploaded for the project
-            if ontology.uuid == ontology_id:
-                # If the UUIDs are the same, it means it's the same ontology
-                #                 
+        if ontology is None:
+            raise OntologyNotFoundException(ontology_id)
+        if ontology.uuid != ontology_id:
+            # an ontology with the same name already exists in the project under another id
+            raise OntologyAlreadyExistsException(name)
 
-                # Update the existing ontology entry
-                ontology.name = name
-                ontology.lookup_type = lookup_type
-                ontology.access_type = access_type
-                ontology.lookup_path = path_to_data
-                ontology.description = description
-                ontology.project_id = project_id
-                ontology.uuid = ontology_id
-                # Update the ontology archive entry
-                updated_ontology = OntologyArchiveModel.update_existing_ontology_data(db_session, ontology_id, content, ontology_git_data)
-                if updated_ontology is None:
-                    # If the ontology with the given ID does not exist, return None
-                    return None
-                return ontology
-            else:       
-                # If the UUIDs are different, it means it's a different ontology
-                # You can choose to either update the existing one or create a new one
-                # For now, let's just return False
-                return False
-        else:
-            return None
+        ontology.name = name
+        ontology.lookup_type = lookup_type
+        ontology.access_type = access_type
+        ontology.lookup_path = path_to_data
+        ontology.description = description
+        ontology.project_id = project_id
+        ontology.uuid = ontology_id
+
+        updated_archive = OntologyArchiveModel.update_existing_ontology_data(db_session, ontology_id, content, ontology_git_data)
+        if updated_archive is None:
+            raise OntologyNotFoundException(ontology_id)
+        return ontology
 
     @classmethod
     def delete_ontology_index(cls, db_session, ontology_id):
-        # Delete from OntologyIndexingModel
-        # Delete from OntologyArchiveModel
-        # Delete from DB
-        ontology_to_delete_exists = db_session.query(OntologyIndexingModel.uuid).filter_by(
-            uuid=ontology_id).first() is not None
+        to_delete_entry = db_session.query(OntologyIndexingModel).filter_by(uuid=ontology_id).first()
+        if not to_delete_entry:
+            raise OntologyNotFoundException(ontology_id)
 
-        if ontology_to_delete_exists:
-            # would remove it from index
-            to_delete_entry = db_session.query(OntologyIndexingModel).filter_by(uuid=ontology_id).first()
-            db_session.delete(to_delete_entry)
-            db_session.commit()
-            OntologyArchiveModel.delete_ontology_byID(db_session, ontology_id)
-
-    #         ontology_to_delete.delete()
-    #         db_session.delete(ontology_to_delete)
-    #         db_session.commit()
-    #         ontology_to_delete.delete()
+        db_session.delete(to_delete_entry)
+        db_session.commit()
+        OntologyArchiveModel.delete_ontology_byID(db_session, ontology_id)
 
     @classmethod
     def get_ontology_index(cls, db_session, project_id):

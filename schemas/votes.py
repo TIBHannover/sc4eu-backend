@@ -12,6 +12,17 @@ class Decision(BaseModel):
     choice: Optional[str] = None
     created_at: datetime
     updated_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+
+class EmptyResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class VoteStatusResponse(BaseModel):
+    uuid: UUID
+    status: str
+    model_config = ConfigDict(from_attributes=True)
 
 
 class Comment(BaseModel):
