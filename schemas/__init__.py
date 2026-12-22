@@ -1,4 +1,3 @@
-from .common import SuccessResponse
 from .notifications import (
     NewMentionCommentRequest,
     PushSubscriptionKeys,
@@ -8,17 +7,13 @@ from .notifications import (
 )
 from .ontology_indexing import (
     AllowsUploadResponse,
-    CreateOntologyResponse,
     DeleteOntologyBody,
     OntologyArchiveResponse,
     OntologyGitDataQuery,
     OntologyIndexQuery,
-    OntologyLookupError,
     OntologyResponse,
     UpdateOntologyBody,
-    UpdateOntologyResponse,
     UploadOntologyBody,
-    UploadOntologyResponse,
 )
 from .projects import (
     CreateProjectBody,
