@@ -4,6 +4,8 @@ from extensions import Base
 from sqlalchemy.orm import backref, relationship
 from sqlalchemy import Column, Integer, String, func
 
+from utils.exceptions.project_exceptions import ProjectAlreadyExistsException, ProjectNotFoundException
+
 from ._base import ModelMixin
 
 
@@ -32,42 +34,35 @@ class ProjectModel(Base, ModelMixin):
     def create_new_project(cls, db_session, name, description, access_type, created_by):
 
         if cls.is_project_name_exists(db_session, name):
-            return None
+            raise ProjectAlreadyExistsException(name)
         uuid_entry = uuid4()
         new_entry = ProjectModel(name=name, uuid=uuid_entry, description=description, access_type=access_type,
                                  created_by=created_by)
         # saving entry
         db_session.add(new_entry)
         db_session.commit()
-        return new_entry.id
+        return new_entry
 
     @classmethod
     def edit_project(cls, db_session, uuid, name, description, access_type):
-        project_to_update_exists = db_session.query(ProjectModel).filter_by(
-                    uuid=uuid).first() is not None
+        project = db_session.query(ProjectModel).filter_by(uuid=uuid).first()
+        if not project:
+            raise ProjectNotFoundException(uuid)
 
-        if project_to_update_exists:
-            project_to_update = db_session.query(ProjectModel).filter_by(uuid=uuid).first()
-            project_to_update.name = name
-            project_to_update.description = description
-            project_to_update.access_type = access_type
-
-            db_session.commit()
+        project.name = name
+        project.description = description
+        project.access_type = access_type
+        db_session.commit()
+        return project
 
     @classmethod
     def delete_project(cls, db_session, project_id):
-        print("CALLED TO DELETE project", flush=True)
-        # Delete from DB
-        project_to_delete_exists = db_session.query(ProjectModel.uuid).filter_by(
-            uuid=project_id).first() is not None
-        print("ProjectModel.delete_project WE are here>>>", project_to_delete_exists, flush=True)
+        project = db_session.query(ProjectModel).filter_by(uuid=project_id).first()
+        if not project:
+            raise ProjectNotFoundException(project_id)
 
-        if project_to_delete_exists:
-            # would remove it from index
-            to_delete_entry = db_session.query(ProjectModel).filter_by(uuid=project_id).first()
-            print(to_delete_entry, flush=True)
-            db_session.delete(to_delete_entry)
-            db_session.commit()
+        db_session.delete(project)
+        db_session.commit()
 
     @classmethod
     def get_all_projects(cls, db_session):
